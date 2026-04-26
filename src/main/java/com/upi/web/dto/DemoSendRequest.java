@@ -1,4 +1,4 @@
-package com.upi.dto;
+package com.upi.web.dto;
 
 import jakarta.validation.constraints.DecimalMin;
 import jakarta.validation.constraints.NotBlank;

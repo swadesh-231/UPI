@@ -1,10 +1,11 @@
-package com.upi.service;
+package com.upi.ingest;
 
 import com.upi.config.MeshProperties;
 import com.upi.crypto.HybridCryptoService;
-import com.upi.model.MeshPacket;
-import com.upi.model.PaymentInstruction;
-import com.upi.model.Transaction;
+import com.upi.ledger.SettlementService;
+import com.upi.ledger.Transaction;
+import com.upi.mesh.MeshPacket;
+import com.upi.payment.PaymentInstruction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -12,8 +13,7 @@ import org.springframework.stereotype.Service;
 import java.time.Instant;
 
 /**
- * Orchestrates the full server-side pipeline for one inbound packet from a
- * bridge node:
+ * Orchestrates the full server-side pipeline for one inbound packet:
  *   1. Hash the ciphertext.
  *   2. Try to claim that hash via the idempotency cache. Duplicate? Drop.
  *   3. Decrypt with the server's private key. Tampered? Reject.
@@ -67,18 +67,6 @@ public class BridgeIngestionService {
         } catch (Exception e) {
             log.error("Ingestion error: {}", e.getMessage(), e);
             return IngestResult.invalid("?", "internal_error: " + e.getMessage());
-        }
-    }
-
-    public record IngestResult(String outcome, String packetHash, String reason, Long transactionId) {
-        public static IngestResult settled(String hash, Transaction tx) {
-            return new IngestResult("SETTLED", hash, null, tx.getId());
-        }
-        public static IngestResult duplicate(String hash) {
-            return new IngestResult("DUPLICATE_DROPPED", hash, null, null);
-        }
-        public static IngestResult invalid(String hash, String reason) {
-            return new IngestResult("INVALID", hash, reason, null);
         }
     }
 }

@@ -1,4 +1,4 @@
-package com.upi.model;
+package com.upi.ledger;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -10,6 +10,11 @@ import lombok.Setter;
 import java.math.BigDecimal;
 import java.time.Instant;
 
+/**
+ * Permanent record of every settled (or rejected) transaction.
+ * The packetHash is the idempotency key — uniqueness is enforced at the DB
+ * level as a defense-in-depth fallback if the cache layer ever fails.
+ */
 @Entity
 @Table(name = "transactions",
         indexes = { @Index(name = "idx_packet_hash", columnList = "packetHash", unique = true) })
@@ -25,7 +30,7 @@ public class Transaction {
     private Long id;
 
     @Column(nullable = false, unique = true, length = 64)
-    private String packetHash; // SHA-256 hex of the encrypted packet
+    private String packetHash;
 
     @Column(nullable = false)
     private String senderVpa;

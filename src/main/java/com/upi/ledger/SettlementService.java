@@ -1,10 +1,6 @@
-package com.upi.service;
+package com.upi.ledger;
 
-import com.upi.model.Account;
-import com.upi.model.PaymentInstruction;
-import com.upi.model.Transaction;
-import com.upi.repository.AccountRepository;
-import com.upi.repository.TransactionRepository;
+import com.upi.payment.PaymentInstruction;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -17,11 +13,8 @@ import java.time.Instant;
  * Where the actual ledger update happens. Wrapped in a DB transaction so
  * either both the debit and credit happen, or neither does.
  *
- * The @Version column on Account gives us optimistic locking — if two threads
- * somehow get past idempotency and both try to debit the same account, the
- * second one fails with OptimisticLockException rather than corrupting the
- * balance. The idempotency layer should always catch duplicates first; this
- * is defense in depth.
+ * The @Version column on Account gives optimistic locking — defense-in-depth
+ * if two threads ever get past idempotency for the same account.
  */
 @Service
 @RequiredArgsConstructor

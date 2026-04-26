@@ -1,6 +1,5 @@
-package com.upi.service;
+package com.upi.mesh;
 
-import com.upi.model.MeshPacket;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
 

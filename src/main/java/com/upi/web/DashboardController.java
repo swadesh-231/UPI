@@ -1,4 +1,4 @@
-package com.upi.controller;
+package com.upi.web;
 
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
