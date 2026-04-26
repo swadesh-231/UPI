@@ -52,30 +52,47 @@ Key design choices encoded in the code:
 
 ## Code layout
 
-Packaging is **feature-based, not type-based**. Each domain owns its entities, repos, and services together.
+Type-based layout — `controller`, `service` (interfaces) + `service.impl` (implementations), `repository`, `dto`, `entity`, `config`. Controllers depend only on service **interfaces**.
 
 ```
 com.upi
-├── config/   AppConfig (@EnableScheduling, @EnableConfigurationProperties)
-│             MeshProperties (upi.mesh.* binding)
-├── crypto/   ServerKeyHolder (RSA keypair),  HybridCryptoService (RSA-OAEP + AES-GCM)
-├── ledger/   Account, Transaction (entities + JPA repos)
-│             SettlementService (@Transactional debit/credit)
-│             AccountSeeder     (ApplicationRunner)
-├── mesh/     MeshPacket, VirtualDevice, MeshSimulatorService
-│             GossipResult, BridgeUpload (record DTOs)
-├── payment/  PaymentInstruction (decrypted payload), PacketFactory (Factory)
-├── ingest/   BridgeIngestionService (Facade), IdempotencyService, IngestResult
-└── web/      ApiController, DashboardController
-    └── dto/  DemoSendRequest, DemoSendResponse, MeshStateResponse, ...
+├── config/         AppConfig (@EnableScheduling + @EnableConfigurationProperties)
+│                   MeshProperties (@ConfigurationProperties("upi.mesh"))
+│
+├── controller/     ApiController        — REST surface, depends on service interfaces only
+│                   DashboardController  — Thymeleaf entry point
+│
+├── service/        Interfaces only (the public contract):
+│                     ServerKeyService
+│                     HybridCryptoService
+│                     PacketFactory
+│                     MeshSimulatorService
+│                     IdempotencyService
+│                     SettlementService
+│                     BridgeIngestionService
+│   └── impl/       @Service implementations + AccountSeeder (ApplicationRunner):
+│                     ServerKeyServiceImpl, HybridCryptoServiceImpl, PacketFactoryImpl,
+│                     MeshSimulatorServiceImpl, IdempotencyServiceImpl,
+│                     SettlementServiceImpl, BridgeIngestionServiceImpl, AccountSeeder
+│
+├── repository/     AccountRepository, TransactionRepository (Spring Data JPA)
+│
+├── entity/         Account, Transaction (@Entity)
+│                   MeshPacket, PaymentInstruction (transport/payload — not persisted)
+│                   VirtualDevice (plain class — instantiated by mesh sim, not a Spring bean)
+│
+└── dto/            Request/response records:
+                      DemoSendRequest / DemoSendResponse, MeshStateResponse,
+                      DeviceStateView, FlushResponse / FlushUploadResult, ServerKeyResponse
+                    Service-output records (returned via REST):
+                      GossipResult, BridgeUpload, IngestResult
 ```
 
-**Cross-package dependency direction:**
-`web → {ingest, ledger, mesh, payment, crypto, config}` ;
-`ingest → {ledger, payment, mesh, crypto, config}` ;
-`payment → {crypto, mesh}` ;
-`ledger → {payment}` (only `SettlementService` consumes `PaymentInstruction`) ;
-`mesh, crypto, config` have no inbound deps from other features.
+### DI conventions
+- Every `@Service` / `@Component` / `@Controller` uses Lombok `@RequiredArgsConstructor` over `final` interface-typed collaborator fields. No field `@Autowired`.
+- Controllers wire to **interfaces** in `com.upi.service`, never to `Impl` classes — keeps the Spring container free to swap implementations (mocks in tests, alternatives in prod).
+- `MeshProperties` is registered exactly once via `@EnableConfigurationProperties` in `AppConfig`. Do **not** also annotate it with `@Component` — that would register two beans and crash startup with `NoUniqueBeanDefinitionException`.
+- `VirtualDevice` is **not** a Spring bean — `MeshSimulatorServiceImpl` `new`s one per simulated phone in its constructor.
 
 Frontend assets:
 - `src/main/resources/templates/index.html` — Thymeleaf template, structure only

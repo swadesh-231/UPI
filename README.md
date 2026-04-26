@@ -152,58 +152,66 @@ All endpoints are under `/api`.
 
 ## Code layout
 
-The codebase is organised by **feature**, not by technical type. Each domain owns its own entities, repositories, and services side-by-side:
+Type-based Spring layered structure. **Service interfaces** sit in `com.upi.service`; **implementations** live one level down in `com.upi.service.impl`. Controllers depend only on interfaces, so the container can swap in mocks for tests or alternative implementations in production.
 
 ```
 com.upi
-├── config/   AppConfig (@EnableScheduling, @EnableConfigurationProperties)
-│             MeshProperties — type-safe binding for upi.mesh.*
+├── config/         AppConfig          — @EnableScheduling, @EnableConfigurationProperties
+│                   MeshProperties     — @ConfigurationProperties("upi.mesh")
 │
-├── crypto/   ServerKeyHolder      — RSA keypair, regenerated per boot
-│             HybridCryptoService  — RSA-OAEP + AES-256-GCM, ciphertext-hash
+├── controller/     ApiController         — REST surface (under /api)
+│                   DashboardController   — Thymeleaf entry point
 │
-├── ledger/   Account, Transaction        — JPA entities
-│             AccountRepository, TransactionRepository
-│             SettlementService           — @Transactional debit/credit
-│             AccountSeeder               — seeds 4 demo accounts on startup
+├── service/        Public service contracts (interfaces only):
+│                     ServerKeyService          — RSA keypair access
+│                     HybridCryptoService       — encrypt / decrypt / hashCiphertext
+│                     PacketFactory             — build encrypted MeshPacket
+│                     MeshSimulatorService      — gossip + bridge collection
+│                     IdempotencyService        — atomic claim-once cache
+│                     SettlementService         — @Transactional debit/credit
+│                     BridgeIngestionService    — full inbound pipeline
+│   └── impl/       @Service implementations + AccountSeeder:
+│                     ServerKeyServiceImpl, HybridCryptoServiceImpl, PacketFactoryImpl,
+│                     MeshSimulatorServiceImpl, IdempotencyServiceImpl,
+│                     SettlementServiceImpl, BridgeIngestionServiceImpl,
+│                     AccountSeeder (ApplicationRunner that seeds 4 demo accounts)
 │
-├── mesh/     MeshPacket                  — over-the-wire envelope
-│             VirtualDevice               — one simulated phone
-│             MeshSimulatorService        — gossip + bridge collection
-│             GossipResult, BridgeUpload  — record DTOs
+├── repository/     AccountRepository, TransactionRepository (Spring Data JPA)
 │
-├── payment/  PaymentInstruction          — decrypted payload (Builder)
-│             PacketFactory               — Factory: encrypts + envelopes
+├── entity/         Account, Transaction         — @Entity, @Builder, @Version
+│                   MeshPacket                   — over-the-wire envelope
+│                   PaymentInstruction           — decrypted payload
+│                   VirtualDevice                — one simulated phone (plain class)
 │
-├── ingest/   BridgeIngestionService      — Facade: hash → claim → decrypt → settle
-│             IdempotencyService          — putIfAbsent-based dedup cache
-│             IngestResult                — outcome record
-│
-└── web/      ApiController, DashboardController
-    └── dto/  DemoSendRequest / Response, MeshStateResponse,
-              DeviceStateView, FlushResponse / FlushUploadResult,
-              ServerKeyResponse
+└── dto/            Request/response records:
+                      DemoSendRequest / Response, MeshStateResponse, DeviceStateView,
+                      FlushResponse / FlushUploadResult, ServerKeyResponse
+                    Service-output records:
+                      GossipResult, BridgeUpload, IngestResult
 ```
 
-### Module dependency flow
+### Layered dependency flow
 
 ```
-                   ┌──────────┐
-                   │   web    │
-                   └────┬─────┘
-            ┌───────────┼─────────────┬──────────────┐
-            ▼           ▼             ▼              ▼
-       ┌────────┐  ┌────────┐    ┌────────┐    ┌──────────┐
-       │ ingest │  │ ledger │    │  mesh  │    │ payment  │
-       └───┬────┘  └───┬────┘    └────────┘    └────┬─────┘
-           │           │                            │
-           └─────┬─────┴────────────────────────────┘
-                 ▼
-            ┌────────┐
-            │ crypto │   (no inbound deps from other features)
-            └────────┘
-
-       config and crypto are leaves — depended on, but depend on nothing.
+                ┌─────────────┐
+                │ controller  │   wires to service interfaces only
+                └──────┬──────┘
+                       ▼
+                ┌─────────────┐
+                │   service   │   interfaces (the contract)
+                └──────┬──────┘
+                       ▲
+                       │  Spring picks the @Service-annotated impl
+                       │
+                ┌──────┴──────┐
+                │service.impl │   implementations — @RequiredArgsConstructor for DI
+                └──────┬──────┘
+                       ▼
+        ┌────────────┬─┴─────────┬────────────┐
+        ▼            ▼           ▼            ▼
+  ┌──────────┐  ┌─────────┐  ┌────────┐  ┌────────┐
+  │repository│  │ entity  │  │  dto   │  │ config │
+  └──────────┘  └─────────┘  └────────┘  └────────┘
 ```
 
 Frontend assets:
