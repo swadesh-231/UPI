@@ -1,4 +1,4 @@
-package com.upi.model;
+package com.upi.ledger;
 
 import jakarta.persistence.*;
 import lombok.AllArgsConstructor;
@@ -9,6 +9,10 @@ import lombok.Setter;
 
 import java.math.BigDecimal;
 
+/**
+ * Simulated bank account. In a real system this would live in the bank's core,
+ * not in our service. For the demo, we own the ledger.
+ */
 @Entity
 @Table(name = "accounts")
 @Getter
@@ -19,7 +23,7 @@ import java.math.BigDecimal;
 public class Account {
 
     @Id
-    private String vpa; // Virtual Payment Address, e.g. "Alice@demo"
+    private String vpa;
 
     @Column(nullable = false)
     private String holderName;
@@ -27,12 +31,6 @@ public class Account {
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal balance;
 
-    @Version  // Optimistic locking — prevents lost updates on concurrent transfers
+    @Version
     private Long version;
-
-    public Account(String vpa, String holderName, BigDecimal balance) {
-        this.vpa = vpa;
-        this.holderName = holderName;
-        this.balance = balance;
-    }
 }

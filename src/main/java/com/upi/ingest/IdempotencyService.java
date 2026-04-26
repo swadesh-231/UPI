@@ -1,4 +1,4 @@
-package com.upi.service;
+package com.upi.ingest;
 
 import com.upi.config.MeshProperties;
 import lombok.RequiredArgsConstructor;
@@ -10,15 +10,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * In-memory idempotency cache. In production this would be Redis with SETNX +
- * TTL — same semantics, distributed across instances.
+ * In-memory idempotency cache. Production would swap this for Redis with
+ * SETNX + TTL — same semantics, distributed across instances.
  *
  * Contract:
  *   - claim(hash) returns true on first call, false thereafter (within TTL)
  *   - atomic — concurrent claim() calls for the same hash, exactly one wins
  *
- * This is what kills the "three bridges deliver simultaneously" duplicate storm.
- * ConcurrentHashMap.putIfAbsent is the JVM-local equivalent of Redis SETNX.
+ * This kills the "many bridges deliver simultaneously" duplicate storm.
  */
 @Service
 @RequiredArgsConstructor
@@ -27,7 +26,6 @@ public class IdempotencyService {
     private final Map<String, Instant> seen = new ConcurrentHashMap<>();
     private final MeshProperties props;
 
-    /** True if this caller is the first to claim the hash. */
     public boolean claim(String packetHash) {
         return seen.putIfAbsent(packetHash, Instant.now()) == null;
     }

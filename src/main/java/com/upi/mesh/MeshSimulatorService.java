@@ -1,6 +1,5 @@
-package com.upi.service;
+package com.upi.mesh;
 
-import com.upi.model.MeshPacket;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 
@@ -13,15 +12,14 @@ import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Simulates the Bluetooth mesh.
+ * Simulates the Bluetooth mesh of phones.
  *
- * Each VirtualDevice represents a phone. The "gossip" step copies packets
+ * Each VirtualDevice represents a phone. A "gossip" round copies packets
  * between every pair of nearby devices (we treat all devices as nearby for
  * the demo) and decrements TTL each hop.
  *
- * When a device with internet (a "bridge node") holds a packet,
- * /api/mesh/flush causes it to POST that packet to our backend — simulating
- * the moment a phone walks outside and gets 4G.
+ * Devices with internet are "bridge nodes" — flush() collects their held
+ * packets so the ingestion pipeline can process them.
  */
 @Service
 @Slf4j
@@ -43,10 +41,6 @@ public class MeshSimulatorService {
 
     public Collection<VirtualDevice> getDevices() {
         return devices.values();
-    }
-
-    public VirtualDevice getDevice(String id) {
-        return devices.get(id);
     }
 
     public void inject(String senderDeviceId, MeshPacket packet) {
@@ -92,7 +86,7 @@ public class MeshSimulatorService {
         return new GossipResult(transfers, snapshotMap());
     }
 
-    public Map<String, Integer> snapshotMap() {
+    private Map<String, Integer> snapshotMap() {
         Map<String, Integer> m = new LinkedHashMap<>();
         for (VirtualDevice d : devices.values()) {
             m.put(d.getDeviceId(), d.packetCount());
@@ -114,7 +108,4 @@ public class MeshSimulatorService {
     public void resetMesh() {
         devices.values().forEach(VirtualDevice::clear);
     }
-
-    public record GossipResult(int transfers, Map<String, Integer> deviceCounts) {}
-    public record BridgeUpload(String bridgeNodeId, MeshPacket packet) {}
 }

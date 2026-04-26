@@ -1,4 +1,4 @@
-package com.upi.dto;
+package com.upi.web.dto;
 
 public record ServerKeyResponse(
         String publicKey,

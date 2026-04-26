@@ -1,7 +1,7 @@
 package com.upi.crypto;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.upi.model.PaymentInstruction;
+import com.upi.payment.PaymentInstruction;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 

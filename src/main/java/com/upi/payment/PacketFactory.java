@@ -1,9 +1,8 @@
-package com.upi.service;
+package com.upi.payment;
 
 import com.upi.crypto.HybridCryptoService;
 import com.upi.crypto.ServerKeyHolder;
-import com.upi.model.MeshPacket;
-import com.upi.model.PaymentInstruction;
+import com.upi.mesh.MeshPacket;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
@@ -14,12 +13,12 @@ import java.util.HexFormat;
 import java.util.UUID;
 
 /**
- * Factory for fully-built MeshPacket instances — i.e. encrypts the
+ * Factory for fully-built {@link MeshPacket} instances — encrypts the
  * PaymentInstruction with the server's public key and wraps it in a
  * MeshPacket envelope with TTL/createdAt set.
  *
- * In a real Android client this exact code would run on the phone; here it
- * runs server-side under /api/demo/send to simulate the sender.
+ * In a real Android client this exact code would run on the phone. Here it
+ * runs server-side under {@code POST /api/demo/send} to simulate the sender.
  */
 @Component
 @RequiredArgsConstructor

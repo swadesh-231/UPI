@@ -1,24 +1,27 @@
-package com.upi.controller;
+package com.upi.web;
 
 import com.upi.config.MeshProperties;
 import com.upi.crypto.ServerKeyHolder;
-import com.upi.dto.DemoSendRequest;
-import com.upi.dto.DemoSendResponse;
-import com.upi.dto.DeviceStateView;
-import com.upi.dto.FlushResponse;
-import com.upi.dto.FlushUploadResult;
-import com.upi.dto.MeshStateResponse;
-import com.upi.dto.ServerKeyResponse;
-import com.upi.model.Account;
-import com.upi.model.MeshPacket;
-import com.upi.model.Transaction;
-import com.upi.repository.AccountRepository;
-import com.upi.repository.TransactionRepository;
-import com.upi.service.BridgeIngestionService;
-import com.upi.service.IdempotencyService;
-import com.upi.service.MeshSimulatorService;
-import com.upi.service.PacketFactory;
-import com.upi.service.VirtualDevice;
+import com.upi.ingest.BridgeIngestionService;
+import com.upi.ingest.IdempotencyService;
+import com.upi.ingest.IngestResult;
+import com.upi.ledger.Account;
+import com.upi.ledger.AccountRepository;
+import com.upi.ledger.Transaction;
+import com.upi.ledger.TransactionRepository;
+import com.upi.mesh.BridgeUpload;
+import com.upi.mesh.GossipResult;
+import com.upi.mesh.MeshPacket;
+import com.upi.mesh.MeshSimulatorService;
+import com.upi.mesh.VirtualDevice;
+import com.upi.payment.PacketFactory;
+import com.upi.web.dto.DemoSendRequest;
+import com.upi.web.dto.DemoSendResponse;
+import com.upi.web.dto.DeviceStateView;
+import com.upi.web.dto.FlushResponse;
+import com.upi.web.dto.FlushUploadResult;
+import com.upi.web.dto.MeshStateResponse;
+import com.upi.web.dto.ServerKeyResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -96,7 +99,7 @@ public class ApiController {
 
     @PostMapping("/mesh/gossip")
     public Map<String, Object> meshGossip() {
-        MeshSimulatorService.GossipResult r = mesh.gossipOnce();
+        GossipResult r = mesh.gossipOnce();
         return Map.of(
                 "transfers", r.transfers(),
                 "deviceCounts", r.deviceCounts()
@@ -106,16 +109,15 @@ public class ApiController {
     /**
      * "All bridge nodes simultaneously walk outside and get 4G."
      * Uploads everything they hold to the ingestion pipeline in parallel —
-     * THIS is the duplicate-storm idempotency test path.
+     * the duplicate-storm idempotency test path.
      */
     @PostMapping("/mesh/flush")
     public FlushResponse meshFlush() {
-        List<MeshSimulatorService.BridgeUpload> uploads = mesh.collectBridgeUploads();
+        List<BridgeUpload> uploads = mesh.collectBridgeUploads();
         List<FlushUploadResult> results = new ArrayList<>();
 
         uploads.parallelStream().forEach(up -> {
-            BridgeIngestionService.IngestResult r =
-                    bridge.ingest(up.packet(), up.bridgeNodeId(), 5 - up.packet().getTtl());
+            IngestResult r = bridge.ingest(up.packet(), up.bridgeNodeId(), 5 - up.packet().getTtl());
             FlushUploadResult row = new FlushUploadResult(
                     up.bridgeNodeId(),
                     up.packet().getPacketId().substring(0, 8),
@@ -142,7 +144,7 @@ public class ApiController {
 
     /** The production endpoint a real Android bridge would POST to. */
     @PostMapping("/bridge/ingest")
-    public ResponseEntity<BridgeIngestionService.IngestResult> ingest(
+    public ResponseEntity<IngestResult> ingest(
             @Valid @RequestBody MeshPacket packet,
             @RequestHeader(value = "X-Bridge-Node-Id", defaultValue = "unknown") String bridgeNodeId,
             @RequestHeader(value = "X-Hop-Count", defaultValue = "0") int hopCount) {
