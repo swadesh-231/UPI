@@ -52,23 +52,30 @@ Key design choices encoded in the code:
 
 ## Code layout
 
+Packaging is **feature-based, not type-based**. Each domain owns its entities, repos, and services together.
+
 ```
 com.upi
-├── config/        AppConfig (@EnableScheduling, @EnableConfigurationProperties), MeshProperties
-├── controller/    DashboardController (returns "index"), ApiController (REST surface)
-├── crypto/        ServerKeyHolder (RSA keypair holder), HybridCryptoService (RSA+AES-GCM)
-├── dto/           Request/response records — DemoSendRequest, MeshStateResponse, FlushResponse, ...
-├── model/         JPA entities (Account, Transaction) + DTOs (MeshPacket, PaymentInstruction)
-├── repository/    AccountRepository, TransactionRepository (Spring Data JPA)
-└── service/
-    ├── PacketFactory         — Factory for encrypted MeshPackets
-    ├── AccountSeeder         — ApplicationRunner that seeds demo accounts
-    ├── MeshSimulatorService  — In-memory mesh of VirtualDevices
-    ├── VirtualDevice         — One simulated phone
-    ├── IdempotencyService    — putIfAbsent-based dedup cache
-    ├── BridgeIngestionService— Facade for the ingestion pipeline
-    └── SettlementService     — @Transactional ledger update
+├── config/   AppConfig (@EnableScheduling, @EnableConfigurationProperties)
+│             MeshProperties (upi.mesh.* binding)
+├── crypto/   ServerKeyHolder (RSA keypair),  HybridCryptoService (RSA-OAEP + AES-GCM)
+├── ledger/   Account, Transaction (entities + JPA repos)
+│             SettlementService (@Transactional debit/credit)
+│             AccountSeeder     (ApplicationRunner)
+├── mesh/     MeshPacket, VirtualDevice, MeshSimulatorService
+│             GossipResult, BridgeUpload (record DTOs)
+├── payment/  PaymentInstruction (decrypted payload), PacketFactory (Factory)
+├── ingest/   BridgeIngestionService (Facade), IdempotencyService, IngestResult
+└── web/      ApiController, DashboardController
+    └── dto/  DemoSendRequest, DemoSendResponse, MeshStateResponse, ...
 ```
+
+**Cross-package dependency direction:**
+`web → {ingest, ledger, mesh, payment, crypto, config}` ;
+`ingest → {ledger, payment, mesh, crypto, config}` ;
+`payment → {crypto, mesh}` ;
+`ledger → {payment}` (only `SettlementService` consumes `PaymentInstruction`) ;
+`mesh, crypto, config` have no inbound deps from other features.
 
 Frontend assets:
 - `src/main/resources/templates/index.html` — Thymeleaf template, structure only

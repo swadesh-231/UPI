@@ -1,4 +1,4 @@
-package com.upi.model;
+package com.upi.mesh;
 
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
@@ -9,6 +9,13 @@ import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 
+/**
+ * Over-the-wire packet that hops phone-to-phone.
+ *
+ * Outer fields (packetId, ttl, createdAt) are visible to intermediates for
+ * routing/dedup. The `ciphertext` is opaque — encrypted with the server's
+ * public key so only the server can read it.
+ */
 @Getter
 @Setter
 @NoArgsConstructor

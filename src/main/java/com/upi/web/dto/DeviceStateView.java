@@ -1,4 +1,4 @@
-package com.upi.dto;
+package com.upi.web.dto;
 
 import java.util.List;
 
