@@ -50,8 +50,12 @@ public final class PacketCrypto {
 
     /** Runs on the sender's phone. */
     public static byte[] seal(PaymentInstruction instruction, PrivateKey deviceKey, RSAPublicKey serverKey) {
+        return seal(instruction.toBytes(), deviceKey, serverKey);
+    }
+
+    /** Takes bytes, so tests can also seal a payment that {@link PaymentInstruction} would refuse. */
+    static byte[] seal(byte[] payment, PrivateKey deviceKey, RSAPublicKey serverKey) {
         try {
-            byte[] payment = instruction.toBytes();
             Signature signer = Signature.getInstance(SIGNATURE_ALGORITHM);
             signer.initSign(deviceKey);
             signer.update(SIGNATURE_CONTEXT);
