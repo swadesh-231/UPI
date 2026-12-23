@@ -12,13 +12,15 @@ import com.upi.repository.PaymentRepository;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Optional;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 /**
- * Handles one uploaded packet: open it, check who signed it, then settle it.
+ * Handles one uploaded packet: open it, check who signed it, check the PIN, then settle it.
  *
- * <p>Deliberately not transactional. The slow cryptography runs before any row is locked, and a forged packet is
- * refused without writing to the database.
+ * <p>Deliberately not transactional. The slow cryptography, which includes BCrypt for the PIN, runs before any row is
+ * locked, so payments to one busy receiver do not wait for it. A forged packet is refused without writing to the
+ * database.
  */
 @Service
 public class PacketService {
@@ -26,13 +28,15 @@ public class PacketService {
     private final ServerKeys serverKeys;
     private final AccountRepository accounts;
     private final PaymentRepository payments;
+    private final PasswordEncoder pinEncoder;
     private final SettlementService settlement;
 
     public PacketService(ServerKeys serverKeys, AccountRepository accounts, PaymentRepository payments,
-                         SettlementService settlement) {
+                         PasswordEncoder pinEncoder, SettlementService settlement) {
         this.serverKeys = serverKeys;
         this.accounts = accounts;
         this.payments = payments;
+        this.pinEncoder = pinEncoder;
         this.settlement = settlement;
     }
 
@@ -55,7 +59,10 @@ public class PacketService {
         // A new payment needs the current key: the old phone may be stolen. "No earlier result" is only a first
         // look; SettlementService looks again under the lock and decides.
         requireSignature(payment, currentKey);
-        return settlement.settle(instruction, currentKey, bridgeId, hops);
+        String pinHash = accounts.findPinHash(instruction.senderVpa()).orElseThrow(ApiException::senderNotVerified);
+        boolean pinMatches = pinEncoder.matches(instruction.pin(), pinHash);
+        return settlement.settle(
+                instruction, new VerifiedSender(currentKey, pinHash, pinMatches), bridgeId, hops);
     }
 
     private static void requireSignature(SignedPayment payment, String... allowedKeys) {

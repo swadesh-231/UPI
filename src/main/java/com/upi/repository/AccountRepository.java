@@ -52,4 +52,8 @@ public interface AccountRepository extends JpaRepository<Account, String> {
     /** Returns only the key, not the entity, so settlement never works with a balance read before the lock. */
     @Query("select a.devicePublicKey from Account a where a.vpa = ?1")
     Optional<String> findDevicePublicKey(String vpa);
+
+    /** Like {@link #findDevicePublicKey}: only the hash, never the entity. */
+    @Query("select a.pinHash from Account a where a.vpa = ?1")
+    Optional<String> findPinHash(String vpa);
 }

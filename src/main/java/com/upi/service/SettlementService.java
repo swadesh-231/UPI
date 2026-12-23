@@ -46,10 +46,10 @@ public class SettlementService {
         this.clock = clock;
     }
 
-    /** @param verifiedDeviceKey the sender's key, with which the caller has already checked the signature */
+    /** @param verified the caller's check of signature and PIN, made before the lock */
     @Transactional
     public SettlementResult settle(
-            PaymentInstruction instruction, String verifiedDeviceKey, String bridgeId, int hops) {
+            PaymentInstruction instruction, VerifiedSender verified, String bridgeId, int hops) {
         List<Account> locked = accounts.lockAll(List.of(instruction.senderVpa(), instruction.receiverVpa()));
         Account sender = find(locked, instruction.senderVpa()).orElseThrow(ApiException::senderNotVerified);
         Optional<Account> receiver = find(locked, instruction.receiverVpa());
@@ -62,25 +62,25 @@ public class SettlementService {
         }
 
         // The phone may have been replaced after the caller read its key. A replaced key cannot make a new payment.
-        if (!sender.getDevicePublicKey().equals(verifiedDeviceKey)) {
+        if (!sender.getDevicePublicKey().equals(verified.deviceKey())) {
             throw ApiException.senderNotVerified();
         }
 
         Instant now = clock.instant();
-        RejectionReason rejection = check(instruction, sender, receiver, now);
+        RejectionReason rejection = check(instruction, verified, sender, receiver, now);
         if (rejection == null) {
             sender.debit(instruction.amount());
             receiver.orElseThrow().credit(instruction.amount());
         }
         Payment payment = payments.save(new Payment(
-                instruction, verifiedDeviceKey, rejection, now, bridgeId, hops));
+                instruction, verified.deviceKey(), rejection, now, bridgeId, hops));
         log.info("Payment {} {} {}", payment.getPaymentId(), payment.getStatus(), rejection == null ? "" : rejection);
         return SettlementResult.of(payment, false);
     }
 
     /** @return null if the payment can settle */
-    private RejectionReason check(
-            PaymentInstruction instruction, Account sender, Optional<Account> receiver, Instant now) {
+    private RejectionReason check(PaymentInstruction instruction, VerifiedSender verified, Account sender,
+                                  Optional<Account> receiver, Instant now) {
         Duration age = Duration.between(instruction.signedAt(), now);
         if (age.compareTo(rules.maxPacketAge()) > 0) {
             return RejectionReason.EXPIRED;
@@ -91,7 +91,7 @@ public class SettlementService {
         if (sender.isPinLocked(now)) {
             return RejectionReason.PIN_LOCKED;
         }
-        if (!pinEncoder.matches(instruction.pin(), sender.getPinHash())) {
+        if (!isPinCorrect(instruction, verified, sender)) {
             sender.recordWrongPin(now, rules.maxWrongPins(), rules.pinLock());
             return RejectionReason.WRONG_PIN;
         }
@@ -103,6 +103,13 @@ public class SettlementService {
             return RejectionReason.INSUFFICIENT_FUNDS;
         }
         return null;
+    }
+
+    /** BCrypt is slow, so it runs here, under the lock, only if the PIN was changed since the caller checked it. */
+    private boolean isPinCorrect(PaymentInstruction instruction, VerifiedSender verified, Account sender) {
+        return sender.getPinHash().equals(verified.pinHash())
+                ? verified.pinMatches()
+                : pinEncoder.matches(instruction.pin(), sender.getPinHash());
     }
 
     private static Optional<Account> find(List<Account> accounts, String vpa) {
