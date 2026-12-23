@@ -19,6 +19,7 @@ import com.upi.service.AccountService;
 import com.upi.service.SettlementService;
 import com.upi.service.VerifiedSender;
 import java.math.BigDecimal;
+import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -51,6 +52,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.data.domain.Sort;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -71,6 +73,7 @@ class OfflinePaymentIntegrationTest {
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
 
     private static final String PIN = "1234";
+    private static final int MAX_FAILED_CONNECTIONS = 5;
 
     @LocalServerPort
     private int port;
@@ -587,7 +590,16 @@ class OfflinePaymentIntegrationTest {
 
     private HttpResponse<String> send(HttpRequest.Builder request) {
         try {
-            return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+            for (int failedConnections = 0; ; failedConnections++) {
+                try {
+                    return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+                } catch (ConnectException e) {
+                    if (failedConnections == MAX_FAILED_CONNECTIONS) {
+                        throw e;
+                    }
+                    Thread.sleep(50);
+                }
+            }
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
@@ -603,7 +615,7 @@ class OfflinePaymentIntegrationTest {
     }
 
     private List<Payment> paymentsOf(Customer customer) {
-        return payments.findAll().stream()
+        return payments.findAll(Sort.by("id")).stream()
                 .filter(payment -> payment.getSenderVpa().equals(customer.vpa())).toList();
     }
 
