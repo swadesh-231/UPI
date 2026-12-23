@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Offline Payment Mesh</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="demo.css">
+    <script src="demo.js" defer></script>
+</head>
+<body>
+<header>
+    <div>
+        <h1>Offline Payment Mesh</h1>
+        <p>A payment is signed offline, passed from phone to phone, uploaded by three strangers at once,
+            and settled exactly once.</p>
+    </div>
+    <a href="swagger-ui.html">API in Swagger</a>
+</header>
+
+<main>
+    <form id="login" class="panel">
+        <h2>Operator login</h2>
+        <p>Kept only in this page's memory. Reloading the page forgets it.</p>
+        <label>User <input id="username" value="operator" autocomplete="off" required></label>
+        <label>Password <input id="password" type="password" autocomplete="off" required></label>
+        <button class="primary">Sign in</button>
+    </form>
+
+    <p id="message" role="alert" hidden></p>
+
+    <div id="demo" hidden>
+        <section class="panel">
+            <form id="pay" class="step">
+                <b>1</b>
+                <label>From <select id="sender"></select></label>
+                <label>To <select id="receiver"></select></label>
+                <label>Amount <input id="amount" value="250.00" inputmode="decimal" size="8" required></label>
+                <label>PIN <input id="pin" value="1234" inputmode="numeric" size="6" autocomplete="off" required></label>
+                <button class="primary">Pay offline</button>
+            </form>
+            <div class="step">
+                <b>2</b>
+                <button id="round">Pass on, one hop</button>
+                <b>3</b>
+                <button id="upload">All bridges upload together</button>
+                <button id="clear" class="quiet">Empty all phones</button>
+            </div>
+        </section>
+
+        <section class="panel">
+            <p id="status" aria-live="polite"></p>
+            <div class="scroll">
+                <svg id="mesh" viewBox="0 0 940 410" role="img" aria-label="Simulated phones and their links"></svg>
+            </div>
+            <p class="legend">
+                <span class="dot carrying"></span> carries a packet
+                <span class="dot bridge"></span> bridge: a phone that gets internet
+                <span class="dot"></span> other phone
+            </p>
+        </section>
+
+        <div class="columns">
+            <section class="panel">
+                <h2>Uploads</h2>
+                <p id="summary">Nothing uploaded yet.</p>
+                <div class="scroll">
+                    <table id="results" hidden>
+                        <thead><tr><th>Bridge</th><th>Hops</th><th>Payment</th><th>Result</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </section>
+            <section class="panel">
+                <h2>Balances on the server</h2>
+                <div class="scroll">
+                    <table id="balances">
+                        <thead><tr><th>Account</th><th class="number">Balance</th><th class="number">Last upload</th></tr></thead>
+                        <tbody></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    </div>
+</main>
+<footer>A simulation for learning. No real money, and no connection to NPCI, UPI or any bank.</footer>
+</body>
+</html>
