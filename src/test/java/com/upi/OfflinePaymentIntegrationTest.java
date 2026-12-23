@@ -6,10 +6,12 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.jayway.jsonpath.JsonPath;
 import com.upi.dto.CreateAccountRequest;
+import com.upi.entity.Account;
 import com.upi.entity.Payment;
 import com.upi.packet.DeviceKeys;
 import com.upi.packet.PacketCrypto;
 import com.upi.packet.PaymentInstruction;
+import com.upi.packet.RawPackets;
 import com.upi.packet.ServerKeys;
 import com.upi.repository.AccountRepository;
 import com.upi.repository.PaymentRepository;
@@ -20,6 +22,10 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.security.KeyPair;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.Statement;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -34,12 +40,15 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.function.IntFunction;
+import java.util.stream.IntStream;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -72,6 +81,10 @@ class OfflinePaymentIntegrationTest {
     private PaymentRepository payments;
     @Autowired
     private ServerKeys serverKeys;
+    @Autowired
+    private PasswordEncoder pinEncoder;
+    @Autowired
+    private DataSource dataSource;
 
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 
@@ -185,6 +198,17 @@ class OfflinePaymentIntegrationTest {
     }
 
     @Test
+    void aSigningTimeThatCannotBeStoredGetsAFinalAnswer() {
+        for (long signedAt : new long[] {Long.MIN_VALUE, Long.MAX_VALUE}) {
+            HttpResponse<String> response = upload(
+                    RawPackets.sealWithSignedAt(payment("1.00"), signedAt, sender.phone(), serverKeys));
+
+            assertEquals(400, response.statusCode(), response.body());
+            assertEquals("PACKET_UNREADABLE", read(response, "$.code"));
+        }
+    }
+
+    @Test
     void aDamagedPacketIsABadRequest() throws Exception {
         HttpResponse<String> response = upload("AAAA");
 
@@ -269,6 +293,42 @@ class OfflinePaymentIntegrationTest {
         accountService.create(new CreateAccountRequest(
                 vpa, "Test", new BigDecimal(balance), PIN, DeviceKeys.toBase64(phone.getPublic())));
         return new Customer(vpa, phone);
+    }
+
+    /** Over HTTP. The number makes each request different: PIN, opening balance and name. */
+    private HttpResponse<String> openAccount(String vpa, int number, String deviceKey) {
+        return send(asOperator("/accounts").POST(json("""
+                {"vpa": "%s", "holderName": "Request %d", "openingBalance": %d, "pin": "100%d", "devicePublicKey": "%s"}"""
+                .formatted(vpa, number, number, number, deviceKey))));
+    }
+
+    /** The customer registers a new phone, so the key in {@link Customer#phone()} is the old one. */
+    private void replacePhone(Customer customer) {
+        accountService.createOrReplaceDevice(new CreateAccountRequest(customer.vpa(), "Test", BigDecimal.ZERO, PIN,
+                DeviceKeys.toBase64(DeviceKeys.generate().getPublic())));
+    }
+
+    private void waitUntilAQueryIsBlocked() throws Exception {
+        try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
+            for (int i = 0; i < 200; i++) {
+                try (ResultSet blocked = statement.executeQuery(
+                        "select count(*) from pg_stat_activity where wait_event_type = 'Lock'")) {
+                    blocked.next();
+                    if (blocked.getInt(1) > 0) {
+                        return;
+                    }
+                }
+                Thread.sleep(50);
+            }
+        }
+        throw new AssertionError("No query was blocked within 10 seconds");
+    }
+
+    private static void assertProblem(int status, String code, HttpResponse<String> response) {
+        assertEquals(status, response.statusCode(), response.body());
+        assertEquals("application/problem+json", response.headers().firstValue("Content-Type").orElse(""));
+        assertEquals(code, read(response, "$.code"));
+        assertEquals(status, JsonPath.<Integer>read(response.body(), "$.status"));
     }
 
     private PaymentInstruction payment(String amount) {

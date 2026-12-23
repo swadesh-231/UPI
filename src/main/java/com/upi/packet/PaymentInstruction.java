@@ -34,6 +34,9 @@ public record PaymentInstruction(
     private static final Pattern VPA = Pattern.compile(VPA_REGEX);
     private static final Pattern PIN = Pattern.compile(PIN_REGEX);
     private static final Pattern AMOUNT = Pattern.compile("\\d{1,9}\\.\\d{2}");
+    /** Far wider than any real clock error, but always a time that the database can store. */
+    private static final Instant EARLIEST = Instant.EPOCH;
+    private static final Instant LATEST = Instant.parse("9999-12-31T23:59:59.999Z");
 
     public PaymentInstruction {
         require(paymentId != null, "paymentId is required");
@@ -42,6 +45,7 @@ public record PaymentInstruction(
         require(!senderVpa.equals(receiverVpa), "sender and receiver must be different");
         require(pin != null && PIN.matcher(pin).matches(), "PIN must be 4 or 6 digits");
         require(signedAt != null, "signedAt is required");
+        require(!signedAt.isBefore(EARLIEST) && !signedAt.isAfter(LATEST), "signedAt is out of range");
         require(amount != null && amount.signum() > 0, "amount must be positive");
         // Reject extra decimals instead of rounding them: rounding both sides of a transfer can create money.
         require(amount.scale() <= 2, "amount can have at most 2 decimals");

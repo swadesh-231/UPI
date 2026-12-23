@@ -41,6 +41,15 @@ class PaymentInstructionTest {
     }
 
     @Test
+    void rejectsSigningTimesThatTheDatabaseCannotStore() {
+        for (long millis : new long[] {Long.MIN_VALUE, -1, 253_402_300_800_000L, Long.MAX_VALUE}) {
+            assertThrows(IllegalArgumentException.class, () -> signedAt(Instant.ofEpochMilli(millis)), "" + millis);
+        }
+        signedAt(Instant.EPOCH);
+        signedAt(Instant.parse("9999-12-31T23:59:59.999Z"));
+    }
+
+    @Test
     void alwaysKeepsTwoDecimals() {
         assertEquals("250.00", payment("bob@demo", "250", "1234").amount().toPlainString());
         assertEquals("99.50", payment("bob@demo", "99.5", "1234").amount().toPlainString());
@@ -49,6 +58,10 @@ class PaymentInstructionTest {
     @Test
     void neverPrintsThePin() {
         assertFalse(payment("bob@demo", "1", "987654").toString().contains("987654"));
+    }
+
+    private static PaymentInstruction signedAt(Instant signedAt) {
+        return new PaymentInstruction(new UUID(0, 1), "alice@demo", "bob@demo", BigDecimal.ONE, "1234", signedAt);
     }
 
     private static PaymentInstruction payment(String receiver, String amount, String pin) {
