@@ -17,7 +17,6 @@ public class PaymentQueryService {
         this.payments = payments;
     }
 
-    /** Newest first. @param vpa optional; keeps only payments sent or received by this account */
     @Transactional(readOnly = true)
     public Page<Payment> list(String vpa, int page, int size) {
         PageRequest newestFirst = PageRequest.of(page, size, Sort.by(Sort.Direction.DESC, "id"));

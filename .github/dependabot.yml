@@ -5,7 +5,6 @@ updates:
     schedule:
       interval: weekly
     groups:
-      # springdoc must fit the Spring Boot version, so look at them together.
       spring:
         patterns: ["org.springframework*", "io.spring*", "org.springdoc*"]
   - package-ecosystem: github-actions

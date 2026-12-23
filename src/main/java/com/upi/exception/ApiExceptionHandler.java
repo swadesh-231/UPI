@@ -17,10 +17,6 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-/**
- * Turns errors into RFC 9457 problem responses with a stable code. The parent class handles Spring's own errors, such
- * as an unknown path or malformed JSON; {@link ProblemErrorController} handles errors outside Spring MVC.
- */
 @RestControllerAdvice
 public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
 
@@ -36,7 +32,6 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return problem(HttpStatus.BAD_REQUEST, "PACKET_" + e.reason(), e.getMessage());
     }
 
-    /** The details go to the log only, so internal messages never reach the client. */
     @ExceptionHandler
     ProblemDetail handle(Exception e) {
         log.error("Unexpected error", e);
@@ -52,7 +47,6 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(e, invalidFields(fields), headers, status, request);
     }
 
-    /** An invalid query parameter, such as size=0. */
     @Override
     protected ResponseEntity<Object> handleHandlerMethodValidationException(
             HandlerMethodValidationException e, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
@@ -63,7 +57,6 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
         return handleExceptionInternal(e, invalidFields(fields), headers, status, request);
     }
 
-    /** Every error that the parent class handles passes through here. */
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception e, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {

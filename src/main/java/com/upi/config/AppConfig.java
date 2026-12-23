@@ -9,7 +9,6 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 public class AppConfig {
 
-    /** Injected instead of calling Instant.now(), so tests can move time. */
     @Bean
     Clock clock() {
         return Clock.systemUTC();

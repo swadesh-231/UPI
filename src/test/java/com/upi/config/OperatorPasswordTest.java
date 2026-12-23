@@ -10,7 +10,6 @@ import org.springframework.boot.test.context.ConfigDataApplicationContextInitial
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Configuration;
 
-/** Uses the real application.yaml. */
 class OperatorPasswordTest {
 
     @Configuration

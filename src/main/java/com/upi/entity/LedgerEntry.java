@@ -1,5 +1,6 @@
 package com.upi.entity;
 
+import com.upi.entity.enums.LedgerEntryType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -12,10 +13,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import org.hibernate.annotations.Immutable;
 
-/**
- * One change of one balance. The entries of an account add up to its balance, and the two entries of a payment add up
- * to zero. Entries are never changed; a trigger in the database refuses it.
- */
 @Entity
 @Immutable
 @Table(name = "ledger_entries")
@@ -32,10 +29,8 @@ public class LedgerEntry {
     @Column(nullable = false, length = 10)
     private LedgerEntryType entryType;
 
-    /** The row in payments, not the id chosen by the phone. Null for an opening balance. */
     private Long paymentId;
 
-    /** Negative when money leaves the account. */
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 
@@ -43,7 +38,6 @@ public class LedgerEntry {
     private Instant createdAt;
 
     protected LedgerEntry() {
-        // for JPA
     }
 
     private LedgerEntry(String accountVpa, LedgerEntryType entryType, Long paymentId, BigDecimal amount,
@@ -60,13 +54,11 @@ public class LedgerEntry {
                 account.getVpa(), LedgerEntryType.OPENING, null, account.getBalance(), account.getCreatedAt());
     }
 
-    /** @param payment already saved, so it has an id */
     public static LedgerEntry debit(Payment payment) {
         return new LedgerEntry(payment.getSenderVpa(), LedgerEntryType.DEBIT, payment.getId(),
                 payment.getAmount().negate(), payment.getProcessedAt());
     }
 
-    /** @param payment already saved, so it has an id */
     public static LedgerEntry credit(Payment payment) {
         return new LedgerEntry(payment.getReceiverVpa(), LedgerEntryType.CREDIT, payment.getId(),
                 payment.getAmount(), payment.getProcessedAt());

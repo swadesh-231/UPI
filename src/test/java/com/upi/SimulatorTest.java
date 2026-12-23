@@ -25,7 +25,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** The simulator on its own server, because these tests change the demo accounts. */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "upi.operator.username=operator",
@@ -38,7 +37,6 @@ class SimulatorTest {
     @ServiceConnection
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
 
-    /** Sends a payment as soon as the port is open. The simulated phones must be ready before that. */
     @TestConfiguration
     static class EarlyClient {
 
@@ -76,7 +74,7 @@ class SimulatorTest {
         simulator.pay(new SimulatedPaymentRequest("bob@demo", "alice@demo", BigDecimal.ONE, "1234"));
         simulator.pay(new SimulatedPaymentRequest("carol@demo", "alice@demo", BigDecimal.ONE, "1234"));
         accounts.createOrReplaceDevice(new CreateAccountRequest("carol@demo", "Carol", BigDecimal.ZERO, "1234",
-                DeviceKeys.toBase64(DeviceKeys.generate().getPublic()))); // so the server refuses Carol's payment
+                DeviceKeys.toBase64(DeviceKeys.generate().getPublic())));
         for (int round = 0; round < 5; round++) {
             simulator.gossip();
         }

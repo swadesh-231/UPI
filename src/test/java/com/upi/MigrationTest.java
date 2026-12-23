@@ -14,7 +14,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** The other tests migrate an empty database. This one has accounts and payments from the first version. */
 @Testcontainers(disabledWithoutDocker = true)
 class MigrationTest {
 

@@ -21,7 +21,6 @@ public record SimulatedPaymentRequest(
         @NotNull @Pattern(regexp = PaymentInstruction.PIN_REGEX, message = "must be 4 or 6 digits")
         String pin) {
 
-    /** Leaves the PIN out of logs. */
     @Override
     public String toString() {
         return "SimulatedPaymentRequest[%s -> %s, %s]".formatted(senderVpa, receiverVpa, amount);

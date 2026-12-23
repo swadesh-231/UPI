@@ -10,10 +10,6 @@ import java.security.spec.ECGenParameterSpec;
 import java.security.spec.X509EncodedKeySpec;
 import java.util.Base64;
 
-/**
- * The signing key of one phone: ECDSA on curve P-256, which Android can keep inside its secure hardware.
- * The private key stays on the phone. The server stores only the public key, from account registration.
- */
 public final class DeviceKeys {
 
     private DeviceKeys() {
@@ -33,7 +29,6 @@ public final class DeviceKeys {
         return Base64.getEncoder().encodeToString(key.getEncoded());
     }
 
-    /** @throws IllegalArgumentException if the text is not a P-256 public key */
     public static PublicKey fromBase64(String text) {
         try {
             byte[] der = Base64.getDecoder().decode(text);

@@ -2,13 +2,11 @@
 
 const $ = id => document.getElementById(id);
 
-/** Only in this variable: not in a cookie, not in localStorage. */
 let authorization = null;
 let phones = [];
 let balances = new Map();
 let busy = false;
 
-/** Where each phone is drawn. Which phones exist and who can reach whom comes from the API. */
 const POSITIONS = {
     'phone-alice': [70, 120], 'phone-bob': [70, 300], 'phone-carol': [590, 105], 'phone-dave': [290, 365],
     'relay-1': [280, 50], 'relay-2': [270, 210], 'relay-3': [480, 185], 'relay-4': [480, 325],
@@ -28,7 +26,6 @@ class ApiError extends Error {
 async function api(method, path, body) {
     const response = await fetch(`api/v1${path}`, {
         method,
-        // Without this, a wrong password would open the browser's own login window.
         credentials: 'omit',
         headers: { Authorization: authorization, ...(body && { 'Content-Type': 'application/json' }) },
         body: body && JSON.stringify(body)
@@ -39,14 +36,12 @@ async function api(method, path, body) {
         try {
             problem = JSON.parse(text);
         } catch {
-            // Not from the application, for example from a proxy.
         }
         throw new ApiError(response.status, problem);
     }
     return text ? JSON.parse(text) : null;
 }
 
-/** Runs one action at a time and shows its error. */
 async function run(action) {
     if (busy) {
         return;
@@ -79,8 +74,6 @@ function showError(error) {
     $('message').textContent = text;
     $('message').hidden = false;
 }
-
-// ---------------------------------------------------------------- actions
 
 $('login').addEventListener('submit', event => {
     event.preventDefault();
@@ -151,8 +144,6 @@ async function refreshPhones() {
     phones = await api('GET', '/simulator/phones');
     drawMesh();
 }
-
-// ---------------------------------------------------------------- display
 
 function fillCustomers() {
     const customers = phones.filter(phone => phone.name.startsWith('phone-'))
@@ -231,7 +222,7 @@ function drawMesh() {
     mesh.replaceChildren();
     for (const phone of phones) {
         for (const other of phone.linkedTo) {
-            if (phone.name < other) { // every link is listed at both ends
+            if (phone.name < other) {
                 mesh.append(line(POSITIONS[phone.name], POSITIONS[other]));
             }
         }
@@ -251,12 +242,11 @@ function drawMesh() {
         svg('text', { x: SERVER[0], y: SERVER[1] + 5 }, 'server'));
 }
 
-/** Moves one dot along each path and marks the links that were used. */
 async function animate(paths) {
     const dots = paths.map(([from, to]) => {
         const used = line(from, to, 'used');
         const dot = svg('circle', { cx: from[0], cy: from[1], r: 7, class: 'moving' });
-        $('mesh').querySelector('g').before(used, dot); // behind the phones, so their names stay readable
+        $('mesh').querySelector('g').before(used, dot);
         return dot.animate(
             [{ transform: 'none' }, { transform: `translate(${to[0] - from[0]}px, ${to[1] - from[1]}px)` }],
             { duration: HOP_MILLIS, easing: 'ease-in-out', fill: 'forwards' }).finished;
@@ -279,7 +269,7 @@ function svg(name, attributes, text) {
 
 function element(name, text = '', className = '') {
     const node = document.createElement(name);
-    node.textContent = text; // never innerHTML: names come from the database
+    node.textContent = text;
     node.className = className;
     return node;
 }

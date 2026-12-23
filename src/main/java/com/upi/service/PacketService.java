@@ -15,13 +15,6 @@ import java.util.Optional;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
-/**
- * Handles one uploaded packet: open it, check who signed it, check the PIN, then settle it.
- *
- * <p>Deliberately not transactional. The slow cryptography, which includes BCrypt for the PIN, runs before any row is
- * locked, so payments to one busy receiver do not wait for it. A forged packet is refused without writing to the
- * database.
- */
 @Service
 public class PacketService {
 
@@ -43,21 +36,15 @@ public class PacketService {
     public SettlementResult process(String payload, String bridgeId, int hops) {
         SignedPayment payment = PacketCrypto.open(decode(payload), serverKeys);
         PaymentInstruction instruction = payment.instruction();
-        // Read the current key before looking for an earlier result. The other way round, a payment that settles
-        // just before its phone is replaced could be missed by both reads.
         String currentKey = accounts.findDevicePublicKey(instruction.senderVpa())
                 .orElseThrow(ApiException::senderNotVerified);
 
         Optional<Payment> earlier =
                 payments.findBySenderVpaAndPaymentId(instruction.senderVpa(), instruction.paymentId());
         if (earlier.isPresent()) {
-            // A result never changes, so this needs no lock. The key that made the payment may read its result even
-            // if the customer has a new phone by now.
             requireSignature(payment, currentKey, earlier.get().getDevicePublicKey());
             return SettlementResult.ofCopy(instruction, earlier.get());
         }
-        // A new payment needs the current key: the old phone may be stolen. "No earlier result" is only a first
-        // look; SettlementService looks again under the lock and decides.
         requireSignature(payment, currentKey);
         String pinHash = accounts.findPinHash(instruction.senderVpa()).orElseThrow(ApiException::senderNotVerified);
         boolean pinMatches = pinEncoder.matches(instruction.pin(), pinHash);

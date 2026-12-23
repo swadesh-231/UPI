@@ -1,5 +1,7 @@
 package com.upi.entity;
 
+import com.upi.entity.enums.PaymentStatus;
+import com.upi.entity.enums.RejectionReason;
 import com.upi.packet.PaymentInstruction;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -13,10 +15,6 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
 
-/**
- * The one final result of a signed payment. The database allows a single row per sender and payment id, and that
- * constraint is what "settles exactly once" rests on.
- */
 @Entity
 @Table(name = "payments")
 public class Payment {
@@ -51,7 +49,6 @@ public class Payment {
     @Column(nullable = false)
     private Instant processedAt;
 
-    /** The sender's key at that moment. A later phone has a different one. */
     @Column(nullable = false, length = 500)
     private String devicePublicKey;
 
@@ -62,13 +59,8 @@ public class Payment {
     private int hops;
 
     protected Payment() {
-        // for JPA
     }
 
-    /**
-     * @param devicePublicKey the key that verified the signature
-     * @param rejectionReason null if the payment settled
-     */
     public Payment(PaymentInstruction instruction, String devicePublicKey, RejectionReason rejectionReason,
                    Instant processedAt, String bridgeId, int hops) {
         this.paymentId = instruction.paymentId();
@@ -84,10 +76,6 @@ public class Payment {
         this.hops = hops;
     }
 
-    /**
-     * True for a copy of this payment, false for another payment that reuses its id. The PIN is not compared, because
-     * it is not stored.
-     */
     public boolean isResultOf(PaymentInstruction instruction) {
         return paymentId.equals(instruction.paymentId())
                 && senderVpa.equals(instruction.senderVpa())

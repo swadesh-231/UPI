@@ -6,8 +6,8 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 
 import com.upi.dto.CreateAccountRequest;
-import com.upi.entity.PaymentStatus;
-import com.upi.entity.RejectionReason;
+import com.upi.entity.enums.PaymentStatus;
+import com.upi.entity.enums.RejectionReason;
 import com.upi.packet.DeviceKeys;
 import com.upi.packet.PacketCrypto;
 import com.upi.packet.PaymentInstruction;
@@ -36,7 +36,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** The slow PIN check runs before the row locks, but what it found is only trusted if it is still true under them. */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = {
         "upi.operator.password=test-password",

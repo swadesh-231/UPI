@@ -29,7 +29,7 @@ class MeshNetworkTest {
         MeshNetwork mesh = MeshNetwork.demo(0, new Random(1));
         mesh.inject("phone-alice", packet(5));
         for (int round = 0; round < 5; round++) {
-            mesh.gossip(); // now every phone still holds the first packet
+            mesh.gossip();
         }
         mesh.inject("phone-alice", packet(5));
 

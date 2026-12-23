@@ -5,7 +5,7 @@ import com.upi.dto.CreateAccountRequest;
 import com.upi.dto.SimulatedPaymentRequest;
 import com.upi.dto.SimulatedPaymentResponse;
 import com.upi.dto.SimulatedUploadsResponse;
-import com.upi.entity.PaymentStatus;
+import com.upi.entity.enums.PaymentStatus;
 import com.upi.exception.ApiException;
 import com.upi.mesh.MeshNetwork;
 import com.upi.mesh.MeshPacket;
@@ -34,10 +34,6 @@ import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
-/**
- * Plays the part of the phones, so the whole journey can be shown without Android devices. It uses the same packet
- * code and the same {@link PacketService} as a real upload. Turn it off when real phones are used.
- */
 @Service
 @ConditionalOnProperty(name = "upi.simulator.enabled", havingValue = "true")
 public class SimulatorService implements SmartInitializingSingleton {
@@ -71,11 +67,6 @@ public class SimulatorService implements SmartInitializingSingleton {
         this.mesh = MeshNetwork.demo(properties.simulator().lossRate(), new Random());
     }
 
-    /**
-     * The simulated phones live in memory, so after a restart each customer registers a new phone. Spring calls this
-     * before the web server accepts requests; an ApplicationRunner would run after that and an early request would
-     * find no phone.
-     */
     @Override
     public void afterSingletonsInstantiated() {
         for (DemoCustomer customer : CUSTOMERS) {
@@ -86,7 +77,6 @@ public class SimulatorService implements SmartInitializingSingleton {
         }
     }
 
-    /** The sender signs and encrypts on their own phone. Nothing is sent to the server yet. */
     public SimulatedPaymentResponse pay(SimulatedPaymentRequest request) {
         DemoCustomer sender = CUSTOMERS.stream()
                 .filter(customer -> customer.vpa().equals(request.senderVpa())).findFirst()
@@ -114,13 +104,12 @@ public class SimulatorService implements SmartInitializingSingleton {
         return mesh.phones();
     }
 
-    /** All bridges get internet at the same moment and upload everything they hold in parallel. */
     public SimulatedUploadsResponse upload() {
         List<MeshNetwork.Upload> uploads = mesh.pendingUploads();
         List<Future<SimulatedUploadsResponse.Result>> running = new ArrayList<>();
         try (ExecutorService bridges = Executors.newVirtualThreadPerTaskExecutor()) {
             uploads.forEach(upload -> running.add(bridges.submit(() -> upload(upload))));
-        } // close() waits for all uploads
+        }
         List<SimulatedUploadsResponse.Result> results = running.stream().map(SimulatorService::resultOf).toList();
         return new SimulatedUploadsResponse(results.size(),
                 results.stream().filter(r -> !r.duplicate() && r.status() == PaymentStatus.SETTLED).count(),
@@ -129,7 +118,6 @@ public class SimulatorService implements SmartInitializingSingleton {
                 results);
     }
 
-    /** Empties the phones. Accounts and payments stay as they are. */
     public void clearPhones() {
         mesh.clear();
     }
@@ -140,7 +128,7 @@ public class SimulatorService implements SmartInitializingSingleton {
         try {
             result = packets.process(packet.payload(), upload.bridge(), packet.hops());
         } catch (ApiException e) {
-            mesh.uploaded(upload); // a refusal is a final answer too
+            mesh.uploaded(upload);
             return failed(upload, e.code());
         } catch (RuntimeException e) {
             log.error("Simulated upload failed; the bridge keeps the packet and can try again", e);

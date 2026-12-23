@@ -4,7 +4,6 @@ import java.security.GeneralSecurityException;
 import java.security.PublicKey;
 import java.security.Signature;
 
-/** A decrypted payment with the signature that came with it. It proves nothing until {@link #isSignedBy} is true. */
 public final class SignedPayment {
 
     private final PaymentInstruction instruction;
@@ -29,7 +28,7 @@ public final class SignedPayment {
             verifier.update(signedBytes);
             return verifier.verify(signature);
         } catch (GeneralSecurityException e) {
-            return false; // The signature is not even well formed.
+            return false;
         }
     }
 }
