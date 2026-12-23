@@ -1,4 +1,4 @@
-package com.upi.entity;
+package com.upi.entity.enums;
 
 public enum RejectionReason {
     EXPIRED,

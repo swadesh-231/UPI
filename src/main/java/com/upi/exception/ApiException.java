@@ -2,7 +2,6 @@ package com.upi.exception;
 
 import org.springframework.http.HttpStatus;
 
-/** An error that the caller of the API should see, with a stable code that a client can check. */
 public class ApiException extends RuntimeException {
 
     private final HttpStatus status;
@@ -14,7 +13,6 @@ public class ApiException extends RuntimeException {
         this.code = code;
     }
 
-    /** The same answer for a bad signature and an unknown sender, so nobody can test which VPAs exist. */
     public static ApiException senderNotVerified() {
         return new ApiException(HttpStatus.FORBIDDEN, "SENDER_NOT_VERIFIED",
                 "The payment is not signed by a registered device of the sender");

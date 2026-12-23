@@ -30,11 +30,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/**
- * How many payments per second can one busy merchant receive? Many senders pay the same receiver over HTTP.
- * Not part of the tests: run it with {@code ./gradlew benchmark}. Client, server and database share one computer,
- * so compare the numbers with each other and not with a production system.
- */
 @Tag("benchmark")
 @Testcontainers
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
@@ -71,7 +66,7 @@ class ThroughputBenchmark {
             openAccount("sender-" + i + "@bench", phones.get(i));
         }
 
-        run(phones); // warm-up, not counted
+        run(phones);
         double[] perSecond = new double[RUNS];
         for (int i = 0; i < RUNS; i++) {
             perSecond[i] = run(phones);
@@ -82,7 +77,6 @@ class ThroughputBenchmark {
                 SENDERS, CLIENTS, perSecond[RUNS / 2], Arrays.toString(perSecond));
     }
 
-    /** All packets are sealed before the clock starts, so only the server's work is measured. */
     private double run(List<KeyPair> phones) throws Exception {
         List<String> packets = new ArrayList<>();
         for (int i = 0; i < PACKETS_PER_RUN; i++) {
@@ -110,7 +104,7 @@ class ThroughputBenchmark {
         }
         double seconds = (System.nanoTime() - start) / 1e9;
         for (Future<?> client : clients) {
-            client.get(); // a failed upload fails the benchmark
+            client.get();
         }
         return settled.get() / seconds;
     }
@@ -136,7 +130,7 @@ class ThroughputBenchmark {
         HttpRequest.Builder request = HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/api/v1" + path))
                 .header("Content-Type", "application/json")
                 .POST(HttpRequest.BodyPublishers.ofString(body));
-        if (path.equals("/accounts")) { // uploads need no login, and its BCrypt check would distort the result
+        if (path.equals("/accounts")) {
             request.header("Authorization",
                     "Basic " + Base64.getEncoder().encodeToString("operator:test-password".getBytes()));
         }

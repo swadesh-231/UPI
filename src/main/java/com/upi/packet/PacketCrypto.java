@@ -17,24 +17,9 @@ import javax.crypto.spec.OAEPParameterSpec;
 import javax.crypto.spec.PSource;
 import javax.crypto.spec.SecretKeySpec;
 
-/**
- * Seals a payment on the phone and opens it on the server: sign first, then encrypt.
- *
- * <p>The signature proves who sent the payment. Encryption alone cannot do that, because the server's public key
- * is public and anyone can encrypt with it.
- *
- * <pre>
- * packet    = header | iv (12) | AES-256-GCM( plaintext )
- * header    = version (1) | server key id (8) | RSA-OAEP( AES key ) (256 for RSA-2048)
- * plaintext = payment length (4) | payment | ECDSA P-256 signature
- * </pre>
- *
- * The header is authenticated as GCM additional data, so changing any byte of the packet makes it unreadable.
- */
 public final class PacketCrypto {
 
     static final String SIGNATURE_ALGORITHM = "SHA256withECDSA";
-    /** Signed with the payment, so this signature can never be reused for a different kind of message. */
     static final byte[] SIGNATURE_CONTEXT = "offline-payment/v1".getBytes(StandardCharsets.US_ASCII);
 
     private static final byte VERSION = 1;
@@ -48,12 +33,10 @@ public final class PacketCrypto {
     private PacketCrypto() {
     }
 
-    /** Runs on the sender's phone. */
     public static byte[] seal(PaymentInstruction instruction, PrivateKey deviceKey, RSAPublicKey serverKey) {
         return seal(instruction.toBytes(), deviceKey, serverKey);
     }
 
-    /** Takes bytes, so tests can also seal a payment that {@link PaymentInstruction} would refuse. */
     static byte[] seal(byte[] payment, PrivateKey deviceKey, RSAPublicKey serverKey) {
         try {
             Signature signer = Signature.getInstance(SIGNATURE_ALGORITHM);
@@ -80,11 +63,6 @@ public final class PacketCrypto {
         }
     }
 
-    /**
-     * Runs on the server. The caller must still check {@link SignedPayment#isSignedBy}.
-     *
-     * @throws PacketException if the packet was changed, cut short, or encrypted for another key
-     */
     public static SignedPayment open(byte[] packet, ServerKeys serverKeys) {
         int headerBytes = headerBytes(serverKeys.publicKey());
         if (packet.length < headerBytes + IV_BYTES + TAG_BITS / 8 || packet[0] != VERSION) {

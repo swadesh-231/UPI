@@ -58,10 +58,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/**
- * Real HTTP requests against the whole application on a real PostgreSQL. Skipped on a computer without Docker;
- * GitHub Actions always runs it.
- */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
         "upi.operator.username=operator",
@@ -102,7 +98,6 @@ class OfflinePaymentIntegrationTest {
     private Customer sender;
     private Customer receiver;
 
-    /** A customer with their phone's key. Every test gets new ones, so tests cannot affect each other. */
     private record Customer(String vpa, KeyPair phone) {
     }
 
@@ -112,7 +107,6 @@ class OfflinePaymentIntegrationTest {
         receiver = openAccount("1000.00");
     }
 
-    /** After every test, so also after all the parallel ones. */
     @AfterEach
     void theLedgerExplainsEveryBalance() {
         assertEquals(List.of(), jdbc.queryForList("""
@@ -125,8 +119,6 @@ class OfflinePaymentIntegrationTest {
                 group by p.id
                 having count(e.id) <> case p.status when 'SETTLED' then 2 else 0 end or sum(e.amount) <> 0"""));
     }
-
-    // ------------------------------------------------------------------ settles exactly once
 
     @Test
     void twoHundredParallelUploadsOfOnePacketSettleOnce() throws Exception {
@@ -152,7 +144,7 @@ class OfflinePaymentIntegrationTest {
 
     @Test
     void writingTheSameBytesInAnotherBase64FormDoesNotPayTwice() throws Exception {
-        for (String amount : List.of("1.00", "10.00", "100.00")) { // three lengths, so padding is covered
+        for (String amount : List.of("1.00", "10.00", "100.00")) {
             String packet = seal(payment(amount), sender.phone());
             for (String variant : base64Variants(packet)) {
                 assertEquals(200, upload(variant).statusCode());
@@ -190,8 +182,6 @@ class OfflinePaymentIntegrationTest {
         assertEquals(1, paymentsOf(sender).size());
     }
 
-    // ------------------------------------------------------------------ only the sender can pay
-
     @Test
     void aForgedPaymentIsRefusedAndNotRecorded() throws Exception {
         String forged = seal(payment("999.00"), DeviceKeys.generate());
@@ -220,7 +210,7 @@ class OfflinePaymentIntegrationTest {
         for (int i = 0; i < 3; i++) {
             upload(seal(payment("1.00", "9999", Instant.now()), sender.phone()));
         }
-        upload(seal(payment("1.00"), sender.phone())); // correct PIN, but too late
+        upload(seal(payment("1.00"), sender.phone()));
 
         assertEquals(List.of("WRONG_PIN", "WRONG_PIN", "WRONG_PIN", "PIN_LOCKED"), rejectionsOf(sender));
         assertBalances("1000.00", "1000.00");
@@ -234,8 +224,6 @@ class OfflinePaymentIntegrationTest {
         assertEquals(3, rejections.stream().filter("WRONG_PIN"::equals).count());
         assertEquals(17, rejections.stream().filter("PIN_LOCKED"::equals).count());
     }
-
-    // ------------------------------------------------------------------ a replaced phone
 
     @Test
     void aLateCopyGetsItsResultAfterThePhoneWasReplaced() throws Exception {
@@ -276,7 +264,7 @@ class OfflinePaymentIntegrationTest {
                 update.setString(2, sender.vpa());
                 update.executeUpdate();
             }
-            Future<HttpResponse<String>> upload = thread.submit(() -> upload(payment)); // still sees the old key
+            Future<HttpResponse<String>> upload = thread.submit(() -> upload(payment));
             waitUntilAQueryIsBlocked();
             replacement.commit();
 
@@ -301,7 +289,7 @@ class OfflinePaymentIntegrationTest {
                 accounts.findPinHash(sender.vpa()).orElseThrow(), true);
         try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
             Future<?> replacement = transaction.execute(status -> {
-                settlement.settle(payment("100.00"), verified, "test-bridge", 0); // not committed yet
+                settlement.settle(payment("100.00"), verified, "test-bridge", 0);
                 Future<?> running = thread.submit(() -> accountService.createOrReplaceDevice(new CreateAccountRequest(
                         sender.vpa(), "Test", BigDecimal.ZERO, PIN, newKey)));
                 waitUntilAQueryIsBlocked();
@@ -312,8 +300,6 @@ class OfflinePaymentIntegrationTest {
         assertEquals(newKey, accounts.findDevicePublicKey(sender.vpa()).orElseThrow());
         assertBalances("900.00", "1100.00");
     }
-
-    // ------------------------------------------------------------------ correct results
 
     @Test
     void aPaymentWithoutEnoughMoneyIsReportedAsRejected() throws Exception {
@@ -357,8 +343,6 @@ class OfflinePaymentIntegrationTest {
         assertEquals("PACKET_UNREADABLE", read(response, "$.code"));
     }
 
-    // ------------------------------------------------------------------ nothing gets lost under load
-
     @Test
     void fiftyDifferentPaymentsFromOnePhoneAllSettle() throws Exception {
         inParallel(50, i -> upload(seal(payment("10.00"), sender.phone())));
@@ -380,8 +364,6 @@ class OfflinePaymentIntegrationTest {
         assertTrue(responses.stream().allMatch(response -> "SETTLED".equals(read(response, "$.status"))));
         assertBalances("1000.00", "1000.00");
     }
-
-    // ------------------------------------------------------------------ opening accounts
 
     @Test
     void ofManyParallelRequestsForOneVpaExactlyOneOpensTheAccount() throws Exception {
@@ -417,8 +399,6 @@ class OfflinePaymentIntegrationTest {
                 accounts.findDevicePublicKey(sender.vpa()).orElseThrow());
     }
 
-    // ------------------------------------------------------------------ every error has the same format
-
     @Test
     void aMissingOrWrongLoginIsAProblem() {
         String wrongLogin = "Basic " + Base64.getEncoder().encodeToString("operator:wrong".getBytes());
@@ -442,7 +422,7 @@ class OfflinePaymentIntegrationTest {
                 .header("Content-Type", "text/plain").POST(json("hello"))));
         assertProblem(400, "INVALID_REQUEST", send(request("/packets").POST(json("{\"payload\": "))));
         assertProblem(400, "INVALID_REQUEST", send(asOperator("/payments?page=abc").GET()));
-        assertProblem(400, "INVALID_REQUEST", send(asOperator("//accounts").GET())); // refused before Spring MVC
+        assertProblem(400, "INVALID_REQUEST", send(asOperator("//accounts").GET()));
         assertProblem(400, "INVALID_REQUEST", send(asOperator("/accounts;a=%25").GET()));
 
         HttpResponse<String> size = send(asOperator("/payments?size=0").GET());
@@ -459,15 +439,13 @@ class OfflinePaymentIntegrationTest {
     @Test
     void textThatTheDatabaseCannotStoreIsRefused() {
         assertProblem(400, "INVALID_REQUEST", send(asOperator("/payments?vpa=%00").GET()));
-        for (String name : List.of("a\\u0000b", "a\\ud800b")) { // NUL and half of a surrogate pair
+        for (String name : List.of("a\\u0000b", "a\\ud800b")) {
             assertProblem(400, "INVALID_REQUEST", openAccount("user-" + UUID.randomUUID() + "@test", name));
         }
         String emoji = "user-" + UUID.randomUUID() + "@test";
         assertEquals(201, openAccount(emoji, "Zoë 🙂").statusCode());
         assertEquals("Zoë 🙂", accounts.findById(emoji).orElseThrow().getHolderName());
     }
-
-    // ------------------------------------------------------------------ the rest of the API
 
     @Test
     void balancesArePrivate() throws Exception {
@@ -524,8 +502,6 @@ class OfflinePaymentIntegrationTest {
         assertEquals(200, send(HttpRequest.newBuilder(URI.create(root + "/actuator/health")).GET()).statusCode());
     }
 
-    // ------------------------------------------------------------------ helpers
-
     private Customer openAccount(String balance) {
         KeyPair phone = DeviceKeys.generate();
         String vpa = "user-" + UUID.randomUUID() + "@test";
@@ -534,7 +510,6 @@ class OfflinePaymentIntegrationTest {
         return new Customer(vpa, phone);
     }
 
-    /** Over HTTP. The number makes each request different: PIN, opening balance and name. */
     private HttpResponse<String> openAccount(String vpa, int number, String deviceKey) {
         return send(asOperator("/accounts").POST(json("""
                 {"vpa": "%s", "holderName": "Request %d", "openingBalance": %d, "pin": "100%d", "devicePublicKey": "%s"}"""
@@ -547,7 +522,6 @@ class OfflinePaymentIntegrationTest {
                 .formatted(vpa, holderName, DeviceKeys.toBase64(DeviceKeys.generate().getPublic())))));
     }
 
-    /** The customer registers a new phone, so the key in {@link Customer#phone()} is the old one. */
     private void replacePhone(Customer customer) {
         accountService.createOrReplaceDevice(new CreateAccountRequest(customer.vpa(), "Test", BigDecimal.ZERO, PIN,
                 DeviceKeys.toBase64(DeviceKeys.generate().getPublic())));
@@ -637,7 +611,6 @@ class OfflinePaymentIntegrationTest {
         return paymentsOf(customer).stream().map(payment -> payment.getRejectionReason().name()).toList();
     }
 
-    /** Runs the action n times on separate threads that all start together. */
     private static <T> List<T> inParallel(int n, IntFunction<T> action) throws Exception {
         CountDownLatch start = new CountDownLatch(1);
         List<Future<T>> running = new ArrayList<>();
@@ -658,7 +631,6 @@ class OfflinePaymentIntegrationTest {
         return results;
     }
 
-    /** Every text that Java's Base64 decoder turns into the same bytes: padding and unused last bits can differ. */
     private static Set<String> base64Variants(String base64) {
         byte[] bytes = Base64.getDecoder().decode(base64);
         String withoutPadding = base64.replace("=", "");
@@ -672,7 +644,6 @@ class OfflinePaymentIntegrationTest {
                         variants.add(candidate);
                     }
                 } catch (IllegalArgumentException e) {
-                    // Not valid base64 at all.
                 }
             }
         }

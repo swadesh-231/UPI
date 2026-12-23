@@ -28,7 +28,6 @@ import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** That the ledger matches the balances after parallel payments is checked in OfflinePaymentIntegrationTest. */
 @Testcontainers(disabledWithoutDocker = true)
 @SpringBootTest(properties = {
         "upi.operator.password=test-password",
@@ -56,7 +55,7 @@ class LedgerTest {
         String receiver = openAccount("0.00");
 
         pay(sender, receiver, "30.00");
-        pay(sender, receiver, "70.01"); // too much
+        pay(sender, receiver, "70.01");
 
         assertEquals(List.of("OPENING 100.00", "DEBIT -30.00"), entriesOf(sender));
         assertEquals(List.of("OPENING 0.00", "CREDIT 30.00"), entriesOf(receiver));
@@ -66,7 +65,6 @@ class LedgerTest {
     void ifTheLedgerCannotBeWrittenNothingElseIsWritten() {
         String sender = openAccount("100.00");
         String receiver = openAccount("0.00");
-        // The debit is still accepted and only the last write, the credit, fails.
         jdbc.execute("alter table ledger_entries add constraint broken check (amount <> 13)");
         try {
             assertThrows(DataIntegrityViolationException.class, () -> pay(sender, receiver, "13.00"));

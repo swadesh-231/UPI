@@ -7,7 +7,6 @@ import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import org.springframework.context.annotation.Configuration;
 
-/** The description at the top of Swagger UI. */
 @Configuration
 @OpenAPIDefinition(
         info = @Info(

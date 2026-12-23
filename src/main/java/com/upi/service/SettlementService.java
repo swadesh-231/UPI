@@ -4,7 +4,7 @@ import com.upi.config.UpiProperties;
 import com.upi.entity.Account;
 import com.upi.entity.LedgerEntry;
 import com.upi.entity.Payment;
-import com.upi.entity.RejectionReason;
+import com.upi.entity.enums.RejectionReason;
 import com.upi.exception.ApiException;
 import com.upi.packet.PaymentInstruction;
 import com.upi.repository.AccountRepository;
@@ -21,13 +21,6 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Gives each signed payment exactly one final result.
- *
- * <p>All copies of a payment compete for the sender's row lock. The first one writes the result; every later copy
- * waits, then finds that result and returns it. The balance change, its ledger entries and the result are in one
- * transaction, so a crash leaves all or nothing, and the packet can simply be uploaded again.
- */
 @Service
 public class SettlementService {
 
@@ -50,7 +43,6 @@ public class SettlementService {
         this.clock = clock;
     }
 
-    /** @param verified the caller's check of signature and PIN, made before the lock */
     @Transactional
     public SettlementResult settle(
             PaymentInstruction instruction, VerifiedSender verified, String bridgeId, int hops) {
@@ -58,14 +50,12 @@ public class SettlementService {
         Account sender = find(locked, instruction.senderVpa()).orElseThrow(ApiException::senderNotVerified);
         Optional<Account> receiver = find(locked, instruction.receiverVpa());
 
-        // Must come after the lock: only then is a copy that arrived a moment earlier already visible.
         Optional<Payment> earlier =
                 payments.findBySenderVpaAndPaymentId(instruction.senderVpa(), instruction.paymentId());
         if (earlier.isPresent()) {
             return SettlementResult.ofCopy(instruction, earlier.get());
         }
 
-        // The phone may have been replaced after the caller read its key. A replaced key cannot make a new payment.
         if (!sender.getDevicePublicKey().equals(verified.deviceKey())) {
             throw ApiException.senderNotVerified();
         }
@@ -84,7 +74,6 @@ public class SettlementService {
         return SettlementResult.ofFirst(payment);
     }
 
-    /** @return null if the payment can settle */
     private RejectionReason check(PaymentInstruction instruction, VerifiedSender verified, Account sender,
                                   Optional<Account> receiver, Instant now) {
         Duration age = Duration.between(instruction.signedAt(), now);
@@ -111,7 +100,6 @@ public class SettlementService {
         return null;
     }
 
-    /** BCrypt is slow, so it runs here, under the lock, only if the PIN was changed since the caller checked it. */
     private boolean isPinCorrect(PaymentInstruction instruction, VerifiedSender verified, Account sender) {
         return sender.getPinHash().equals(verified.pinHash())
                 ? verified.pinMatches()

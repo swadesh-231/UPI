@@ -12,14 +12,6 @@ import java.time.temporal.ChronoUnit;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
-/**
- * What the sender approves on their phone. The phone signs these bytes, so nobody else can change them.
- *
- * <p>Every rule about a well-formed payment lives in this constructor. The server rebuilds the object from the
- * decrypted bytes, so a hand-made packet goes through the same checks as one built by the app.
- *
- * @param paymentId chosen by the phone; together with the sender it identifies the payment for ever
- */
 public record PaymentInstruction(
         UUID paymentId,
         String senderVpa,
@@ -34,7 +26,6 @@ public record PaymentInstruction(
     private static final Pattern VPA = Pattern.compile(VPA_REGEX);
     private static final Pattern PIN = Pattern.compile(PIN_REGEX);
     private static final Pattern AMOUNT = Pattern.compile("\\d{1,9}\\.\\d{2}");
-    /** Far wider than any real clock error, but always a time that the database can store. */
     private static final Instant EARLIEST = Instant.EPOCH;
     private static final Instant LATEST = Instant.parse("9999-12-31T23:59:59.999Z");
 
@@ -47,7 +38,6 @@ public record PaymentInstruction(
         require(signedAt != null, "signedAt is required");
         require(!signedAt.isBefore(EARLIEST) && !signedAt.isAfter(LATEST), "signedAt is out of range");
         require(amount != null && amount.signum() > 0, "amount must be positive");
-        // Reject extra decimals instead of rounding them: rounding both sides of a transfer can create money.
         require(amount.scale() <= 2, "amount can have at most 2 decimals");
         require((long) amount.precision() - amount.scale() <= 9, "amount is too large");
         amount = amount.setScale(2);
@@ -86,7 +76,6 @@ public record PaymentInstruction(
         }
     }
 
-    /** Leaves the PIN out, so logging a payment can never leak it. */
     @Override
     public String toString() {
         return "PaymentInstruction[paymentId=%s, sender=%s, receiver=%s, amount=%s, signedAt=%s]"

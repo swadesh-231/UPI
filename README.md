@@ -60,6 +60,7 @@ lock the server only compares: if the phone or the PIN was changed in the meanti
 
 **A replaced phone can ask but not pay.** Each payment stores the key that authorised it. A late copy signed with that
 key still gets its result, but a new payment needs the sender's current key, because the old phone may be stolen.
+The signature itself is not stored: it covers the PIN, so a leaked database would allow guessing the PIN without BCrypt.
 
 **Every balance can be explained.** An append-only ledger gets one debit and one credit per settled payment and one
 opening entry per account, in the same transaction as the balance. The tests check that it adds up.

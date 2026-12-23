@@ -33,7 +33,6 @@ public class AccountService {
         this.clock = clock;
     }
 
-    /** The transaction starts after the slow PIN hash, so hashing does not occupy a database connection. */
     public Account create(CreateAccountRequest request) {
         try {
             DeviceKeys.fromBase64(request.devicePublicKey());
@@ -63,7 +62,6 @@ public class AccountService {
         return accounts.findAll(Sort.by("vpa"));
     }
 
-    /** Creates a demo account, or gives an existing one the key of its new simulated phone. */
     public void createOrReplaceDevice(CreateAccountRequest request) {
         if (accounts.replaceDevicePublicKey(request.vpa(), request.devicePublicKey()) == 0) {
             create(request);

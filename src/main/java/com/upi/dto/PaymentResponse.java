@@ -1,8 +1,8 @@
 package com.upi.dto;
 
 import com.upi.entity.Payment;
-import com.upi.entity.PaymentStatus;
-import com.upi.entity.RejectionReason;
+import com.upi.entity.enums.PaymentStatus;
+import com.upi.entity.enums.RejectionReason;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;

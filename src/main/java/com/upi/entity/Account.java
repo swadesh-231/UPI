@@ -37,7 +37,6 @@ public class Account {
     private Instant createdAt;
 
     protected Account() {
-        // for JPA
     }
 
     public Account(String vpa, String holderName, BigDecimal openingBalance, String pinHash,
@@ -69,7 +68,6 @@ public class Account {
         return pinLockedUntil != null && now.isBefore(pinLockedUntil);
     }
 
-    /** A PIN has only 4 or 6 digits, so without a lock it could be guessed. */
     public void recordWrongPin(Instant now, int maxWrongPins, Duration lock) {
         wrongPinCount++;
         if (wrongPinCount >= maxWrongPins) {

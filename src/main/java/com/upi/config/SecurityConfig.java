@@ -17,10 +17,6 @@ import org.springframework.security.web.authentication.www.BasicAuthenticationEn
 @Configuration
 public class SecurityConfig {
 
-    /**
-     * Uploading a packet needs no login on purpose. Any stranger's phone may be the bridge, so the server trusts
-     * the sender's signature inside the packet and not the phone that delivers it.
-     */
     @Bean
     SecurityFilterChain api(HttpSecurity http) throws Exception {
         return http
@@ -31,22 +27,18 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/", "/index.html", "/demo.css", "/demo.js", "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs/**", "/actuator/health").permitAll()
                         .anyRequest().authenticated())
-                // Set explicitly, because the default sends an empty 401 to requests made by JavaScript.
                 .httpBasic(basic -> basic.authenticationEntryPoint(loginRequired()))
-                // Stateless API without cookies, so there is no session that CSRF could abuse.
                 .csrf(csrf -> csrf.disable())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .build();
     }
 
-    /** Uses sendError, so {@link com.upi.exception.ProblemErrorController} writes the body. */
     private static BasicAuthenticationEntryPoint loginRequired() {
         BasicAuthenticationEntryPoint entryPoint = new BasicAuthenticationEntryPoint();
         entryPoint.setRealmName("operator");
         return entryPoint;
     }
 
-    /** Used for the operator password and for customers' PINs. */
     @Bean
     PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
