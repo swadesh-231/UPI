@@ -46,9 +46,10 @@ public class SettlementService {
         this.clock = clock;
     }
 
-    /** The caller must have checked the signature. */
+    /** @param verifiedDeviceKey the sender's key, with which the caller has already checked the signature */
     @Transactional
-    public SettlementResult settle(PaymentInstruction instruction, String bridgeId, int hops) {
+    public SettlementResult settle(
+            PaymentInstruction instruction, String verifiedDeviceKey, String bridgeId, int hops) {
         List<Account> locked = accounts.lockAll(List.of(instruction.senderVpa(), instruction.receiverVpa()));
         Account sender = find(locked, instruction.senderVpa()).orElseThrow(ApiException::senderNotVerified);
         Optional<Account> receiver = find(locked, instruction.receiverVpa());
@@ -60,13 +61,19 @@ public class SettlementService {
             return SettlementResult.of(earlier.get(), true);
         }
 
+        // The phone may have been replaced after the caller read its key. A replaced key cannot make a new payment.
+        if (!sender.getDevicePublicKey().equals(verifiedDeviceKey)) {
+            throw ApiException.senderNotVerified();
+        }
+
         Instant now = clock.instant();
         RejectionReason rejection = check(instruction, sender, receiver, now);
         if (rejection == null) {
             sender.debit(instruction.amount());
             receiver.orElseThrow().credit(instruction.amount());
         }
-        Payment payment = payments.save(new Payment(instruction, rejection, now, bridgeId, hops));
+        Payment payment = payments.save(new Payment(
+                instruction, verifiedDeviceKey, rejection, now, bridgeId, hops));
         log.info("Payment {} {} {}", payment.getPaymentId(), payment.getStatus(), rejection == null ? "" : rejection);
         return SettlementResult.of(payment, false);
     }
