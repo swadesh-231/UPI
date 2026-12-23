@@ -121,19 +121,9 @@ $('pay').addEventListener('submit', event => {
 });
 
 $('round').addEventListener('click', () => run(async () => {
-    const before = new Map(phones.map(phone => [phone.name, phone.packets]));
     const round = await api('POST', '/simulator/rounds');
-    const after = await api('GET', '/simulator/phones');
-    const hops = [];
-    for (const phone of after) {
-        if (phone.packets > before.get(phone.name)) {
-            const from = phone.linkedTo.filter(name => before.get(name) > 0);
-            from.forEach(name => hops.push([POSITIONS[name], POSITIONS[phone.name]]));
-        }
-    }
-    await animate(hops);
-    phones = after;
-    drawMesh();
+    await animate(round.transfers.map(({ from, to }) => [POSITIONS[from], POSITIONS[to]]));
+    await refreshPhones();
     showStatus(round);
 }));
 

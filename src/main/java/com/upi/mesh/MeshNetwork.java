@@ -22,7 +22,11 @@ public class MeshNetwork {
     public record PhoneView(String name, boolean bridge, Set<String> linkedTo, int packets) {
     }
 
-    public record GossipRound(int delivered, int lost) {
+    public record Transfer(String from, String to) {
+    }
+
+    /** @param transfers the {@code delivered} ones, in order */
+    public record GossipRound(int delivered, int lost, List<Transfer> transfers) {
     }
 
     public record Upload(String bridge, MeshPacket packet) {
@@ -109,7 +113,7 @@ public class MeshNetwork {
     public synchronized GossipRound gossip() {
         Map<Phone, List<MeshPacket>> atStart = new HashMap<>();
         phones.values().forEach(phone -> atStart.put(phone, List.copyOf(phone.packets.values())));
-        int delivered = 0;
+        List<Transfer> transfers = new ArrayList<>();
         int lost = 0;
         for (Phone from : phones.values()) {
             for (MeshPacket packet : atStart.get(from)) {
@@ -124,12 +128,12 @@ public class MeshNetwork {
                         lost++;
                     } else {
                         to.receive(packet.afterOneHop());
-                        delivered++;
+                        transfers.add(new Transfer(from.name, to.name));
                     }
                 }
             }
         }
-        return new GossipRound(delivered, lost);
+        return new GossipRound(transfers.size(), lost, List.copyOf(transfers));
     }
 
     /** Everything the bridges could send now that they are online. The packets stay until {@link #uploaded}. */
