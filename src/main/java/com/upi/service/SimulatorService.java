@@ -5,6 +5,7 @@ import com.upi.dto.CreateAccountRequest;
 import com.upi.dto.SimulatedPaymentRequest;
 import com.upi.dto.SimulatedPaymentResponse;
 import com.upi.dto.SimulatedUploadsResponse;
+import com.upi.entity.PaymentStatus;
 import com.upi.exception.ApiException;
 import com.upi.mesh.MeshNetwork;
 import com.upi.mesh.MeshPacket;
@@ -27,6 +28,8 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
@@ -42,6 +45,7 @@ public class SimulatorService implements SmartInitializingSingleton {
     private record DemoCustomer(String vpa, String name, String balance, String phone) {
     }
 
+    private static final Logger log = LoggerFactory.getLogger(SimulatorService.class);
     private static final String DEMO_PIN = "1234";
     private static final List<DemoCustomer> CUSTOMERS = List.of(
             new DemoCustomer("alice@demo", "Alice", "5000.00", "phone-alice"),
@@ -119,8 +123,9 @@ public class SimulatorService implements SmartInitializingSingleton {
         } // close() waits for all uploads
         List<SimulatedUploadsResponse.Result> results = running.stream().map(SimulatorService::resultOf).toList();
         return new SimulatedUploadsResponse(results.size(),
-                results.stream().filter(r -> !r.duplicate() && r.rejectionReason() == null).count(),
+                results.stream().filter(r -> !r.duplicate() && r.status() == PaymentStatus.SETTLED).count(),
                 results.stream().filter(SimulatedUploadsResponse.Result::duplicate).count(),
+                results.stream().filter(r -> r.error() != null).count(),
                 results);
     }
 
@@ -131,10 +136,24 @@ public class SimulatorService implements SmartInitializingSingleton {
 
     private SimulatedUploadsResponse.Result upload(MeshNetwork.Upload upload) {
         MeshPacket packet = upload.packet();
-        SettlementResult result = packets.process(packet.payload(), upload.bridge(), packet.hops());
+        SettlementResult result;
+        try {
+            result = packets.process(packet.payload(), upload.bridge(), packet.hops());
+        } catch (ApiException e) {
+            mesh.uploaded(upload); // a refusal is a final answer too
+            return failed(upload, e.code());
+        } catch (RuntimeException e) {
+            log.error("Simulated upload failed; the bridge keeps the packet and can try again", e);
+            return failed(upload, "INTERNAL_SERVER_ERROR");
+        }
         mesh.uploaded(upload);
         return new SimulatedUploadsResponse.Result(upload.bridge(), packet.hops(), result.paymentId(),
-                result.status(), result.rejectionReason(), result.duplicate());
+                result.status(), result.rejectionReason(), result.duplicate(), null);
+    }
+
+    private static SimulatedUploadsResponse.Result failed(MeshNetwork.Upload upload, String code) {
+        return new SimulatedUploadsResponse.Result(
+                upload.bridge(), upload.packet().hops(), null, null, null, false, code);
     }
 
     private static <T> T resultOf(Future<T> future) {
