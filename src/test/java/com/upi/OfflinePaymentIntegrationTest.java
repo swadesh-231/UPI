@@ -434,6 +434,17 @@ class OfflinePaymentIntegrationTest {
         assertEquals(200, send(asOperator("/payments?page=1000000&size=100").GET()).statusCode());
     }
 
+    @Test
+    void textThatTheDatabaseCannotStoreIsRefused() {
+        assertProblem(400, "INVALID_REQUEST", send(asOperator("/payments?vpa=%00").GET()));
+        for (String name : List.of("a\\u0000b", "a\\ud800b")) { // NUL and half of a surrogate pair
+            assertProblem(400, "INVALID_REQUEST", openAccount("user-" + UUID.randomUUID() + "@test", name));
+        }
+        String emoji = "user-" + UUID.randomUUID() + "@test";
+        assertEquals(201, openAccount(emoji, "Zoë 🙂").statusCode());
+        assertEquals("Zoë 🙂", accounts.findById(emoji).orElseThrow().getHolderName());
+    }
+
     // ------------------------------------------------------------------ the rest of the API
 
     @Test
