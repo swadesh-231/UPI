@@ -51,6 +51,10 @@ public class Payment {
     @Column(nullable = false)
     private Instant processedAt;
 
+    /** The sender's key at that moment. A later phone has a different one. */
+    @Column(nullable = false, length = 500)
+    private String devicePublicKey;
+
     @Column(nullable = false, length = 64)
     private String bridgeId;
 
@@ -61,14 +65,18 @@ public class Payment {
         // for JPA
     }
 
-    /** @param rejectionReason null if the payment settled */
-    public Payment(PaymentInstruction instruction, RejectionReason rejectionReason, Instant processedAt,
-                   String bridgeId, int hops) {
+    /**
+     * @param devicePublicKey the key that verified the signature
+     * @param rejectionReason null if the payment settled
+     */
+    public Payment(PaymentInstruction instruction, String devicePublicKey, RejectionReason rejectionReason,
+                   Instant processedAt, String bridgeId, int hops) {
         this.paymentId = instruction.paymentId();
         this.senderVpa = instruction.senderVpa();
         this.receiverVpa = instruction.receiverVpa();
         this.amount = instruction.amount();
         this.signedAt = instruction.signedAt();
+        this.devicePublicKey = devicePublicKey;
         this.status = rejectionReason == null ? PaymentStatus.SETTLED : PaymentStatus.REJECTED;
         this.rejectionReason = rejectionReason;
         this.processedAt = processedAt;
@@ -106,6 +114,10 @@ public class Payment {
 
     public Instant getProcessedAt() {
         return processedAt;
+    }
+
+    public String getDevicePublicKey() {
+        return devicePublicKey;
     }
 
     public String getBridgeId() {

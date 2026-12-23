@@ -175,6 +175,63 @@ class OfflinePaymentIntegrationTest {
     // ------------------------------------------------------------------ a replaced phone
 
     @Test
+    void aLateCopyGetsItsResultAfterThePhoneWasReplaced() throws Exception {
+        PaymentInstruction payment = payment("250.00");
+        assertEquals(200, upload(seal(payment, sender.phone())).statusCode());
+        replacePhone(sender);
+
+        HttpResponse<String> late = upload(seal(payment, sender.phone()));
+
+        assertEquals(200, late.statusCode(), late.body());
+        assertEquals("SETTLED", read(late, "$.status"));
+        assertTrue(JsonPath.<Boolean>read(late.body(), "$.duplicate"));
+        assertBalances("750.00", "1250.00");
+    }
+
+    @Test
+    void aReplacedPhoneCannotMakeANewPayment() throws Exception {
+        assertEquals(200, upload(seal(payment("1.00"), sender.phone())).statusCode());
+        replacePhone(sender);
+
+        HttpResponse<String> response = upload(seal(payment("250.00"), sender.phone()));
+
+        assertEquals(403, response.statusCode());
+        assertEquals("SENDER_NOT_VERIFIED", read(response, "$.code"));
+        assertBalances("999.00", "1001.00");
+    }
+
+    @Test
+    void aPhoneReplacedWhileItsPaymentWaitsForTheLockCannotPay() throws Exception {
+        String payment = seal(payment("250.00"), sender.phone());
+        String newKey = DeviceKeys.toBase64(DeviceKeys.generate().getPublic());
+        try (Connection replacement = dataSource.getConnection();
+             ExecutorService thread = Executors.newSingleThreadExecutor()) {
+            replacement.setAutoCommit(false);
+            try (PreparedStatement update =
+                         replacement.prepareStatement("update accounts set device_public_key = ? where vpa = ?")) {
+                update.setString(1, newKey);
+                update.setString(2, sender.vpa());
+                update.executeUpdate();
+            }
+            Future<HttpResponse<String>> upload = thread.submit(() -> upload(payment)); // still sees the old key
+            waitUntilAQueryIsBlocked();
+            replacement.commit();
+
+            assertEquals(403, upload.get().statusCode(), upload.get().body());
+        }
+        assertBalances("1000.00", "1000.00");
+        assertEquals(0, paymentsOf(sender).size());
+    }
+
+    @Test
+    void knowingAPaymentIdIsNotEnoughToSeeItsResult() throws Exception {
+        PaymentInstruction payment = payment("250.00");
+        assertEquals(200, upload(seal(payment, sender.phone())).statusCode());
+
+        assertEquals(403, upload(seal(payment, DeviceKeys.generate())).statusCode());
+    }
+
+    @Test
     void replacingAPhoneDoesNotUndoABalanceChange() throws Exception {
         try (Connection settlement = dataSource.getConnection();
              ExecutorService thread = Executors.newSingleThreadExecutor()) {
