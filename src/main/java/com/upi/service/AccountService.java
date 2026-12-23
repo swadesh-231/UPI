@@ -25,18 +25,21 @@ public class AccountService {
         this.clock = clock;
     }
 
-    @Transactional
+    /** Not transactional, so the slow PIN hash does not occupy a database connection. The insert is one statement. */
     public Account create(CreateAccountRequest request) {
         try {
             DeviceKeys.fromBase64(request.devicePublicKey());
         } catch (IllegalArgumentException e) {
             throw ApiException.badRequest("INVALID_DEVICE_KEY", "devicePublicKey is not a P-256 public key");
         }
-        if (accounts.existsById(request.vpa())) {
+        Account account = new Account(request.vpa(), request.holderName(), request.openingBalance(),
+                pinEncoder.encode(request.pin()), request.devicePublicKey(), clock.instant());
+        int created = accounts.insertIfAbsent(account.getVpa(), account.getHolderName(), account.getBalance(),
+                account.getPinHash(), account.getDevicePublicKey(), account.getCreatedAt());
+        if (created == 0) {
             throw ApiException.accountExists(request.vpa());
         }
-        return accounts.save(new Account(request.vpa(), request.holderName(), request.openingBalance(),
-                pinEncoder.encode(request.pin()), request.devicePublicKey(), clock.instant()));
+        return account;
     }
 
     @Transactional(readOnly = true)

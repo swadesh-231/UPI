@@ -103,6 +103,10 @@ public class Account {
         return pinHash;
     }
 
+    public String getDevicePublicKey() {
+        return devicePublicKey;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }
