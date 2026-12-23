@@ -17,7 +17,7 @@ public interface AccountRepository extends JpaRepository<Account, String> {
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select a from Account a where a.vpa in ?1 order by a.vpa")
-    List<Account> lockAll(Collection<String> pas);
+    List<Account> lockAll(Collection<String> vpas);
 
     @Modifying
     @Query(nativeQuery = true, value = """
