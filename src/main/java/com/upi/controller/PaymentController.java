@@ -27,7 +27,7 @@ public class PaymentController {
     @Operation(summary = "List payments, newest first", description = "Includes rejected payments and the reason.")
     public PageResponse<PaymentResponse> list(
             @RequestParam(name = "vpa", required = false) String vpa,
-            @RequestParam(name = "page", defaultValue = "0") @Min(0) int page,
+            @RequestParam(name = "page", defaultValue = "0") @Min(0) @Max(1_000_000) int page,
             @RequestParam(name = "size", defaultValue = "20") @Min(1) @Max(100) int size) {
         return PageResponse.of(payments.list(vpa, page, size), PaymentResponse::of);
     }

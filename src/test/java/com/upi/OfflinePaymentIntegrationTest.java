@@ -428,6 +428,12 @@ class OfflinePaymentIntegrationTest {
         assertTrue(size.body().contains("\"size\""), size.body());
     }
 
+    @Test
+    void aPageBeyondTheLimitIsRefused() {
+        assertProblem(400, "INVALID_REQUEST", send(asOperator("/payments?page=2147483647&size=100").GET()));
+        assertEquals(200, send(asOperator("/payments?page=1000000&size=100").GET()).statusCode());
+    }
+
     // ------------------------------------------------------------------ the rest of the API
 
     @Test
