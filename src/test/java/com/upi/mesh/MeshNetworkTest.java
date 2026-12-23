@@ -25,6 +25,22 @@ class MeshNetworkTest {
     }
 
     @Test
+    void aRoundReportsWhoPassedAPacketToWhom() {
+        MeshNetwork mesh = MeshNetwork.demo(0, new Random(1));
+        mesh.inject("phone-alice", packet(5));
+        for (int round = 0; round < 5; round++) {
+            mesh.gossip(); // now every phone still holds the first packet
+        }
+        mesh.inject("phone-alice", packet(5));
+
+        MeshNetwork.GossipRound round = mesh.gossip();
+
+        assertEquals(2, round.delivered());
+        assertEquals(List.of(new MeshNetwork.Transfer("phone-alice", "relay-1"),
+                new MeshNetwork.Transfer("phone-alice", "relay-2")), round.transfers());
+    }
+
+    @Test
     void aPacketStopsWhenItsTtlIsUsedUp() {
         MeshNetwork mesh = MeshNetwork.demo(0, new Random(1));
         mesh.inject("phone-alice", packet(1));
