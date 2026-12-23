@@ -18,8 +18,8 @@ import com.upi.repository.PaymentRepository;
 import com.upi.service.AccountService;
 import com.upi.service.SettlementService;
 import com.upi.service.VerifiedSender;
+import java.io.IOException;
 import java.math.BigDecimal;
-import java.net.ConnectException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -593,7 +593,7 @@ class OfflinePaymentIntegrationTest {
             for (int failedConnections = 0; ; failedConnections++) {
                 try {
                     return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
-                } catch (ConnectException e) {
+                } catch (IOException e) {
                     if (failedConnections == MAX_FAILED_CONNECTIONS) {
                         throw e;
                     }
