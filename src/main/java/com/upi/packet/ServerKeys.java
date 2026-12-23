@@ -47,18 +47,30 @@ public final class ServerKeys {
     /** Reads the key from the file, or creates the file on the very first start. */
     public static ServerKeys loadOrCreate(Path file) throws IOException {
         if (Files.notExists(file)) {
-            Path folder = file.toAbsolutePath().getParent();
-            Files.createDirectories(folder);
-            // Write a temporary file first, so a crash half way cannot leave an empty key file behind.
-            Path temporary = createPrivateFile(folder);
-            try {
-                Files.writeString(temporary, Base64.getEncoder().encodeToString(newPkcs8Key()));
-                Files.move(temporary, file);
-            } catch (FileAlreadyExistsException e) {
-                Files.delete(temporary); // Another instance created the key first, so use that one.
-            }
+            Files.createDirectories(file.toAbsolutePath().getParent());
+            createIfAbsent(file, Base64.getEncoder().encodeToString(newPkcs8Key()));
         }
         return fromBase64(Files.readString(file).strip());
+    }
+
+    /**
+     * Writes a temporary file first, so a crash half way cannot leave an empty key file behind. Then it links the
+     * file under its real name, which fails if the name is taken. {@code Files.move} would not do: it checks and
+     * renames in two steps, so two instances could both succeed and the second key would replace the first.
+     *
+     * @return false if another instance created the file first; that one stays
+     */
+    static boolean createIfAbsent(Path file, String content) throws IOException {
+        Path temporary = createPrivateFile(file.toAbsolutePath().getParent());
+        try {
+            Files.writeString(temporary, content);
+            Files.createLink(file, temporary);
+            return true;
+        } catch (FileAlreadyExistsException e) {
+            return false;
+        } finally {
+            Files.deleteIfExists(temporary);
+        }
     }
 
     public RSAPublicKey publicKey() {
