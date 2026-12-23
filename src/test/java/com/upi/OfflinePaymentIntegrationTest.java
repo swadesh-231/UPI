@@ -172,6 +172,15 @@ class OfflinePaymentIntegrationTest {
         assertBalances("1000.00", "1000.00");
     }
 
+    @Test
+    void parallelWrongPinsAreCountedOneByOne() throws Exception {
+        inParallel(20, i -> upload(seal(payment("1.00", "9999", Instant.now()), sender.phone())));
+
+        List<String> rejections = rejectionsOf(sender);
+        assertEquals(3, rejections.stream().filter("WRONG_PIN"::equals).count());
+        assertEquals(17, rejections.stream().filter("PIN_LOCKED"::equals).count());
+    }
+
     // ------------------------------------------------------------------ a replaced phone
 
     @Test
