@@ -1,7 +1,11 @@
 package com.upi.exception;
 
+import lombok.Getter;
+import lombok.experimental.Accessors;
 import org.springframework.http.HttpStatus;
 
+@Getter
+@Accessors(fluent = true)
 public class ApiException extends RuntimeException {
 
     private final HttpStatus status;
@@ -33,13 +37,5 @@ public class ApiException extends RuntimeException {
 
     public static ApiException badRequest(String code, String message) {
         return new ApiException(HttpStatus.BAD_REQUEST, code, message);
-    }
-
-    public HttpStatus status() {
-        return status;
-    }
-
-    public String code() {
-        return code;
     }
 }

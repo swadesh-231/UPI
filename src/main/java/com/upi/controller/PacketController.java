@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -19,15 +20,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1")
 @Tag(name = "1. Packets", description = "Used by phones. No login: the signature inside the packet is the proof.")
 @SecurityRequirements
+@RequiredArgsConstructor
 public class PacketController {
 
     private final PacketService packets;
     private final ServerKeys serverKeys;
-
-    public PacketController(PacketService packets, ServerKeys serverKeys) {
-        this.packets = packets;
-        this.serverKeys = serverKeys;
-    }
 
     @GetMapping("/server-key")
     @Operation(summary = "Public key that phones use to encrypt payments")

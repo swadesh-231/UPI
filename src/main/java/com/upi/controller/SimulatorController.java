@@ -9,6 +9,7 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.Collection;
+import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -23,13 +24,10 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping("/api/v1/simulator")
 @ConditionalOnProperty(name = "upi.simulator.enabled", havingValue = "true")
 @Tag(name = "2. Simulator", description = "Operator only. Plays the phones, so the demo needs no Android device.")
+@RequiredArgsConstructor
 public class SimulatorController {
 
     private final SimulatorService simulator;
-
-    public SimulatorController(SimulatorService simulator) {
-        this.simulator = simulator;
-    }
 
     @PostMapping("/payments")
     @ResponseStatus(HttpStatus.CREATED)

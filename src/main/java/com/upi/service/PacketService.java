@@ -12,10 +12,12 @@ import com.upi.repository.PaymentRepository;
 import java.util.Arrays;
 import java.util.Base64;
 import java.util.Optional;
+import lombok.RequiredArgsConstructor;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 
 @Service
+@RequiredArgsConstructor
 public class PacketService {
 
     private final ServerKeys serverKeys;
@@ -23,15 +25,6 @@ public class PacketService {
     private final PaymentRepository payments;
     private final PasswordEncoder pinEncoder;
     private final SettlementService settlement;
-
-    public PacketService(ServerKeys serverKeys, AccountRepository accounts, PaymentRepository payments,
-                         PasswordEncoder pinEncoder, SettlementService settlement) {
-        this.serverKeys = serverKeys;
-        this.accounts = accounts;
-        this.payments = payments;
-        this.pinEncoder = pinEncoder;
-        this.settlement = settlement;
-    }
 
     public SettlementResult process(String payload, String bridgeId, int hops) {
         SignedPayment payment = PacketCrypto.open(decode(payload), serverKeys);

@@ -9,6 +9,7 @@ import com.upi.repository.AccountRepository;
 import com.upi.repository.LedgerRepository;
 import java.time.Clock;
 import java.util.List;
+import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -16,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionOperations;
 
 @Service
+@RequiredArgsConstructor
 public class AccountService {
 
     private final AccountRepository accounts;
@@ -23,15 +25,6 @@ public class AccountService {
     private final TransactionOperations transaction;
     private final PasswordEncoder pinEncoder;
     private final Clock clock;
-
-    public AccountService(AccountRepository accounts, LedgerRepository ledger, TransactionOperations transaction,
-                          PasswordEncoder pinEncoder, Clock clock) {
-        this.accounts = accounts;
-        this.ledger = ledger;
-        this.transaction = transaction;
-        this.pinEncoder = pinEncoder;
-        this.clock = clock;
-    }
 
     public Account create(CreateAccountRequest request) {
         try {

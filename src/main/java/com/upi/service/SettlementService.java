@@ -15,33 +15,23 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
+@Slf4j
+@RequiredArgsConstructor
 public class SettlementService {
-
-    private static final Logger log = LoggerFactory.getLogger(SettlementService.class);
 
     private final AccountRepository accounts;
     private final PaymentRepository payments;
     private final LedgerRepository ledger;
     private final PasswordEncoder pinEncoder;
-    private final UpiProperties.Settlement rules;
+    private final UpiProperties properties;
     private final Clock clock;
-
-    public SettlementService(AccountRepository accounts, PaymentRepository payments, LedgerRepository ledger,
-                             PasswordEncoder pinEncoder, UpiProperties properties, Clock clock) {
-        this.accounts = accounts;
-        this.payments = payments;
-        this.ledger = ledger;
-        this.pinEncoder = pinEncoder;
-        this.rules = properties.settlement();
-        this.clock = clock;
-    }
 
     @Transactional
     public SettlementResult settle(
@@ -76,6 +66,7 @@ public class SettlementService {
 
     private RejectionReason check(PaymentInstruction instruction, VerifiedSender verified, Account sender,
                                   Optional<Account> receiver, Instant now) {
+        UpiProperties.Settlement rules = properties.settlement();
         Duration age = Duration.between(instruction.signedAt(), now);
         if (age.compareTo(rules.maxPacketAge()) > 0) {
             return RejectionReason.EXPIRED;

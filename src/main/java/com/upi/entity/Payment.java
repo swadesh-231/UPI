@@ -14,9 +14,14 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "payments")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Payment {
 
     @Id
@@ -58,9 +63,6 @@ public class Payment {
     @Column(nullable = false)
     private int hops;
 
-    protected Payment() {
-    }
-
     public Payment(PaymentInstruction instruction, String devicePublicKey, RejectionReason rejectionReason,
                    Instant processedAt, String bridgeId, int hops) {
         this.paymentId = instruction.paymentId();
@@ -82,53 +84,5 @@ public class Payment {
                 && receiverVpa.equals(instruction.receiverVpa())
                 && amount.compareTo(instruction.amount()) == 0
                 && signedAt.equals(instruction.signedAt());
-    }
-
-    public Long getId() {
-        return id;
-    }
-
-    public UUID getPaymentId() {
-        return paymentId;
-    }
-
-    public String getSenderVpa() {
-        return senderVpa;
-    }
-
-    public String getReceiverVpa() {
-        return receiverVpa;
-    }
-
-    public BigDecimal getAmount() {
-        return amount;
-    }
-
-    public PaymentStatus getStatus() {
-        return status;
-    }
-
-    public RejectionReason getRejectionReason() {
-        return rejectionReason;
-    }
-
-    public Instant getSignedAt() {
-        return signedAt;
-    }
-
-    public Instant getProcessedAt() {
-        return processedAt;
-    }
-
-    public String getDevicePublicKey() {
-        return devicePublicKey;
-    }
-
-    public String getBridgeId() {
-        return bridgeId;
-    }
-
-    public int getHops() {
-        return hops;
     }
 }

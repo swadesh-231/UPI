@@ -28,20 +28,19 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 @Service
 @ConditionalOnProperty(name = "upi.simulator.enabled", havingValue = "true")
+@Slf4j
 public class SimulatorService implements SmartInitializingSingleton {
 
     private record DemoCustomer(String vpa, String name, String balance, String phone) {
     }
 
-    private static final Logger log = LoggerFactory.getLogger(SimulatorService.class);
     private static final String DEMO_PIN = "1234";
     private static final List<DemoCustomer> CUSTOMERS = List.of(
             new DemoCustomer("alice@demo", "Alice", "5000.00", "phone-alice"),

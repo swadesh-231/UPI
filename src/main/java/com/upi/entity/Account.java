@@ -7,9 +7,14 @@ import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.Getter;
+import lombok.NoArgsConstructor;
 
 @Entity
 @Table(name = "accounts")
+@Getter
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class Account {
 
     @Id
@@ -35,9 +40,6 @@ public class Account {
 
     @Column(nullable = false)
     private Instant createdAt;
-
-    protected Account() {
-    }
 
     public Account(String vpa, String holderName, BigDecimal openingBalance, String pinHash,
                    String devicePublicKey, Instant createdAt) {
@@ -79,29 +81,5 @@ public class Account {
     public void recordCorrectPin() {
         wrongPinCount = 0;
         pinLockedUntil = null;
-    }
-
-    public String getVpa() {
-        return vpa;
-    }
-
-    public String getHolderName() {
-        return holderName;
-    }
-
-    public BigDecimal getBalance() {
-        return balance;
-    }
-
-    public String getPinHash() {
-        return pinHash;
-    }
-
-    public String getDevicePublicKey() {
-        return devicePublicKey;
-    }
-
-    public Instant getCreatedAt() {
-        return createdAt;
     }
 }

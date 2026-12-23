@@ -11,11 +11,14 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import java.math.BigDecimal;
 import java.time.Instant;
+import lombok.AccessLevel;
+import lombok.NoArgsConstructor;
 import org.hibernate.annotations.Immutable;
 
 @Entity
 @Immutable
 @Table(name = "ledger_entries")
+@NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class LedgerEntry {
 
     @Id
@@ -36,9 +39,6 @@ public class LedgerEntry {
 
     @Column(nullable = false)
     private Instant createdAt;
-
-    protected LedgerEntry() {
-    }
 
     private LedgerEntry(String accountVpa, LedgerEntryType entryType, Long paymentId, BigDecimal amount,
                         Instant createdAt) {
