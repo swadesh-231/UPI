@@ -84,6 +84,18 @@ public class Payment {
         this.hops = hops;
     }
 
+    /**
+     * True for a copy of this payment, false for another payment that reuses its id. The PIN is not compared, because
+     * it is not stored.
+     */
+    public boolean isResultOf(PaymentInstruction instruction) {
+        return paymentId.equals(instruction.paymentId())
+                && senderVpa.equals(instruction.senderVpa())
+                && receiverVpa.equals(instruction.receiverVpa())
+                && amount.compareTo(instruction.amount()) == 0
+                && signedAt.equals(instruction.signedAt());
+    }
+
     public UUID getPaymentId() {
         return paymentId;
     }
