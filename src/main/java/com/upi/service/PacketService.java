@@ -54,7 +54,7 @@ public class PacketService {
             // A result never changes, so this needs no lock. The key that made the payment may read its result even
             // if the customer has a new phone by now.
             requireSignature(payment, currentKey, earlier.get().getDevicePublicKey());
-            return SettlementResult.of(earlier.get(), true);
+            return SettlementResult.ofCopy(instruction, earlier.get());
         }
         // A new payment needs the current key: the old phone may be stolen. "No earlier result" is only a first
         // look; SettlementService looks again under the lock and decides.

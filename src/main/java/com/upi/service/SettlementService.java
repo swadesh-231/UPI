@@ -58,7 +58,7 @@ public class SettlementService {
         Optional<Payment> earlier =
                 payments.findBySenderVpaAndPaymentId(instruction.senderVpa(), instruction.paymentId());
         if (earlier.isPresent()) {
-            return SettlementResult.of(earlier.get(), true);
+            return SettlementResult.ofCopy(instruction, earlier.get());
         }
 
         // The phone may have been replaced after the caller read its key. A replaced key cannot make a new payment.
@@ -75,7 +75,7 @@ public class SettlementService {
         Payment payment = payments.save(new Payment(
                 instruction, verified.deviceKey(), rejection, now, bridgeId, hops));
         log.info("Payment {} {} {}", payment.getPaymentId(), payment.getStatus(), rejection == null ? "" : rejection);
-        return SettlementResult.of(payment, false);
+        return SettlementResult.ofFirst(payment);
     }
 
     /** @return null if the payment can settle */

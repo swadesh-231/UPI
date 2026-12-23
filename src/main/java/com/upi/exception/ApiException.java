@@ -28,6 +28,11 @@ public class ApiException extends RuntimeException {
         return new ApiException(HttpStatus.CONFLICT, "ACCOUNT_EXISTS", "There is already an account " + vpa);
     }
 
+    public static ApiException paymentIdReused() {
+        return new ApiException(HttpStatus.CONFLICT, "PAYMENT_ID_REUSED",
+                "The sender has already used this payment id for a different payment");
+    }
+
     public static ApiException badRequest(String code, String message) {
         return new ApiException(HttpStatus.BAD_REQUEST, code, message);
     }

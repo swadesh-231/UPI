@@ -136,6 +136,35 @@ class OfflinePaymentIntegrationTest {
         assertBalances("889.00", "1111.00");
     }
 
+    @Test
+    void aPaymentIdUsedForAnotherPaymentIsRefused() throws Exception {
+        PaymentInstruction first = payment("1.00");
+        assertEquals(200, upload(seal(first, sender.phone())).statusCode());
+
+        for (PaymentInstruction other : List.of(
+                new PaymentInstruction(first.paymentId(), first.senderVpa(), first.receiverVpa(),
+                        new BigDecimal("2.00"), PIN, first.signedAt()),
+                new PaymentInstruction(first.paymentId(), first.senderVpa(), "someone@else",
+                        first.amount(), PIN, first.signedAt()),
+                new PaymentInstruction(first.paymentId(), first.senderVpa(), first.receiverVpa(),
+                        first.amount(), PIN, first.signedAt().plusMillis(1)))) {
+            assertProblem(409, "PAYMENT_ID_REUSED", upload(seal(other, sender.phone())));
+        }
+        assertBalances("999.00", "1001.00");
+    }
+
+    @Test
+    void twoPaymentsWithOneIdAtTheSameMomentCannotBothSettle() throws Exception {
+        UUID id = UUID.randomUUID();
+
+        List<HttpResponse<String>> responses = inParallel(20, i -> upload(seal(new PaymentInstruction(id,
+                sender.vpa(), receiver.vpa(), new BigDecimal(i + 1), PIN, Instant.now()), sender.phone())));
+
+        assertEquals(1, responses.stream().filter(response -> response.statusCode() == 200).count());
+        assertEquals(19, responses.stream().filter(response -> response.statusCode() == 409).count());
+        assertEquals(1, paymentsOf(sender).size());
+    }
+
     // ------------------------------------------------------------------ only the sender can pay
 
     @Test
@@ -461,6 +490,12 @@ class OfflinePaymentIntegrationTest {
         return send(asOperator("/accounts").POST(json("""
                 {"vpa": "%s", "holderName": "Request %d", "openingBalance": %d, "pin": "100%d", "devicePublicKey": "%s"}"""
                 .formatted(vpa, number, number, number, deviceKey))));
+    }
+
+    private HttpResponse<String> openAccount(String vpa, String holderName) {
+        return send(asOperator("/accounts").POST(json("""
+                {"vpa": "%s", "holderName": "%s", "openingBalance": 0, "pin": "1234", "devicePublicKey": "%s"}"""
+                .formatted(vpa, holderName, DeviceKeys.toBase64(DeviceKeys.generate().getPublic())))));
     }
 
     /** The customer registers a new phone, so the key in {@link Customer#phone()} is the old one. */
