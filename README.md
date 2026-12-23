@@ -1,294 +1,139 @@
-# UPI Offline
+# Offline Payment Mesh
 
-A Spring Boot demo of a **UPI-style payment system that works without internet**, by relaying encrypted payment packets over a simulated Bluetooth mesh until a device with connectivity ("a bridge node") forwards them to the backend.
+[![CI](https://github.com/swadesh-231/UPI/actions/workflows/ci.yml/badge.svg)](https://github.com/swadesh-231/UPI/actions/workflows/ci.yml)
 
-The transport is simulated in-process — no real BLE — so the entire flow (encrypt → gossip → bridge upload → idempotent ingest → ledger settle) can be exercised through REST endpoints and a small dashboard.
+A backend for UPI-style payments made **without internet**. The sender's phone signs and encrypts the payment, nearby
+phones pass it on, and the first ones to get a connection upload it. Many copies can arrive at the same moment, and
+**each payment still settles exactly once**.
 
----
+Java 21 · Spring Boot 4 · PostgreSQL · Flyway · Spring Security · Testcontainers · Docker
 
-## What it demonstrates
+> This is a simulation for learning. It moves no real money and is not connected to NPCI, UPI or any bank.
 
-- **Offline-tolerant payments.** The sender's phone has no internet. The packet hops phone-to-phone until one of them reaches 4G.
-- **End-to-end hybrid encryption** (RSA-OAEP + AES-256-GCM). Intermediate phones cannot read or modify the payload.
-- **Ciphertext-hash idempotency.** Multiple bridges can deliver the same packet simultaneously; only one settles. This is the duplicate-storm problem you get when one packet exists on N devices and they all upload at the same instant.
-- **Replay protection** via a `signedAt` freshness window plus a per-payment nonce.
-- **Atomic ledger update** (`@Transactional` debit + credit) with `@Version` optimistic locking as defense-in-depth.
+## Try it
 
----
-
-## Quick start
-
-Requirements: **JDK 21**. Everything else (Gradle, dependencies) is downloaded by the wrapper.
+You need Docker.
 
 ```bash
-./gradlew bootRun
+docker compose up --build
 ```
 
-Open <http://localhost:8080/> for the live demo dashboard.
-
-| URL | Purpose |
-| --- | --- |
-| <http://localhost:8080/> | Dashboard (mesh state, balances, ledger, activity log) |
-| <http://localhost:8080/h2-console> | H2 SQL console — JDBC `jdbc:h2:mem:upidb`, user `sa`, no password |
-| <http://localhost:8080/api/server-key> | Public key + algorithm metadata |
-
-### Common Gradle tasks
+Open <http://localhost:8080>, press **Authorize** and sign in as `operator` / `demo-password`. Then run the three
+simulator steps in Swagger, or use curl:
 
 ```bash
-./gradlew build                                 # compile + test + assemble
-./gradlew test                                  # run tests
-./gradlew test --tests com.upi.UpiApplicationTests  # single test
-./gradlew clean
+API=http://localhost:8080/api/v1; LOGIN=operator:demo-password
+
+# 1. Alice pays Bob while offline. The payment is only on her phone.
+curl -u $LOGIN $API/simulator/payments -H 'Content-Type: application/json' \
+     -d '{"senderVpa":"alice@demo","receiverVpa":"bob@demo","amount":250,"pin":"1234"}'
+
+# 2. Phones pass it on, one hop per round. After three rounds all three bridges have a copy.
+for i in 1 2 3; do curl -u $LOGIN -X POST $API/simulator/rounds; done
+
+# 3. All bridges come online at once: 3 uploads, 1 settled, 2 duplicates.
+curl -u $LOGIN -X POST $API/simulator/uploads
+curl -u $LOGIN $API/accounts
 ```
 
----
+## How it works
 
-## Walking through the demo
-
-The dashboard (or `curl`) drives a four-step flow:
-
-1. **Compose payment** — `POST /api/demo/send` simulates the sender phone: builds a `PaymentInstruction`, encrypts it with the server's public key, wraps it in a `MeshPacket`, and injects it at `phone-alice`.
-2. **Gossip** — `POST /api/mesh/gossip` runs one round of pairwise gossip. Every device shares everything it has with every other device, decrementing TTL each hop. After ~2 rounds the packet is on every device, including the bridge.
-3. **Bridges go online** — `POST /api/mesh/flush` collects every packet held by a device with internet and POSTs them in **parallel** to the ingestion pipeline. This is the explicit duplicate-storm test path.
-4. **Reset** — `POST /api/mesh/reset` clears the mesh + idempotency cache so you can run again.
-
-End-to-end via curl:
-
-```bash
-curl -s -X POST http://localhost:8080/api/demo/send \
-    -H 'Content-Type: application/json' \
-    -d '{"senderVpa":"alice@demo","receiverVpa":"bob@demo","amount":250,"pin":"1234"}'
-
-curl -s -X POST http://localhost:8080/api/mesh/gossip
-curl -s -X POST http://localhost:8080/api/mesh/gossip
-curl -s -X POST http://localhost:8080/api/mesh/flush
-curl -s    http://localhost:8080/api/accounts
+```mermaid
+flowchart LR
+    A[Alice's phone<br/>signs, then encrypts] --> R[Relay phones<br/>cannot read or change it]
+    R --> B1[Bridge 1] & B2[Bridge 2] & B3[Bridge 3]
+    B1 & B2 & B3 -->|same payment, in parallel| P[Open packet<br/>check signature]
+    P --> S[(Lock accounts,<br/>look for an earlier result,<br/>settle or reject)]
 ```
 
-Expected: ₹250 moves alice→bob, and the `version` columns on both accounts increment.
+**A payment is identified by what the sender signed**, not by the bytes that arrive. Alice's phone picks a payment id and
+signs it with everything else. The database allows one result per sender and payment id.
 
----
+**The database decides who is first.** Settlement locks both account rows, then looks for an earlier result. The first
+copy settles; every later copy gets the same answer marked as a duplicate. This also works after a restart and with
+several server instances, which an in-memory cache would not.
 
-## Architecture
+**Bridges are strangers.** Anyone may upload a packet, so uploading needs no login. The server trusts the signature
+inside. A bridge learns only "settled" or "rejected", never the reason, the amount or the names.
 
-```
-                         ┌──────────────┐
-                         │  Sender      │  PacketFactory.create
-                         │  phone       │  → encrypt(PaymentInstruction)
-                         └──────┬───────┘  → MeshPacket(packetId, ttl, ciphertext)
-                                │ inject
-                                ▼
-                ┌────────────────────────────────────┐
-                │       MeshSimulatorService         │  gossipOnce(): copy
-                │  ┌────────┐ ┌─────────┐ ┌────────┐ │  packets between every
-                │  │ alice  │ │stranger1│ │ bridge │ │  pair, TTL--
-                │  └────────┘ └─────────┘ └───┬────┘ │
-                └───────────────────────────-─┼──────┘
-                                              │ flush (parallel)
-                                              ▼
-                ┌──────────────────────────────────────┐
-                │      BridgeIngestionService          │  ① hashCiphertext
-                │  (Facade over crypto + idempotency   │  ② idempotency.claim
-                │       + settlement)                  │  ③ decrypt
-                │                                      │  ④ freshness check
-                │                                      │  ⑤ settle
-                └─────────────────┬────────────────────┘
-                                  ▼
-                ┌──────────────────────────────────────┐
-                │        SettlementService             │  @Transactional
-                │  debit sender, credit receiver,      │  + @Version on Account
-                │  write Transaction row               │
-                └──────────────────────────────────────┘
-```
-
-### Why the design choices matter
-
-- **Ciphertext-hash idempotency, not packetId** — Intermediate phones can rewrite outer fields like `packetId` or `createdAt`. They cannot forge a different valid ciphertext for the same payload. So the SHA-256 of the ciphertext is the canonical identity of "this exact payment", and it's what the idempotency cache keys on.
-
-- **Hybrid encryption, not pure RSA** — RSA-2048 can only encrypt ~245 bytes, while a real payment payload can easily exceed that. So we generate a fresh AES-256-GCM key per packet, encrypt the JSON with that, and RSA-OAEP-wrap just the AES key. AES-GCM is authenticated, so any tampering inside the encrypted blob fails decryption. Wire format (base64):
-
-    ```
-    [ 256 B RSA-OAEP-encrypted AES key ][ 12 B GCM IV ][ AES-GCM ciphertext + 16 B tag ]
-    ```
-
-- **Atomic claim** — `IdempotencyService.claim` is `ConcurrentHashMap.putIfAbsent`, the JVM-local equivalent of Redis `SETNX`. If 100 threads call `claim(hash)` at the same instant, exactly one returns `true`. Production would swap this for Redis with TTL.
-
-- **Optimistic locking on `Account`** — `@Version` is defense-in-depth. The idempotency layer should always catch duplicates first, but if two threads ever do reach `SettlementService.settle` concurrently for the same account, the second commit fails with `OptimisticLockException` rather than corrupting the balance.
-
-- **Configuration via `MeshProperties`** — All `upi.mesh.*` tunables (idempotency TTL, packet max age, default TTL/start device) are bound to a single `@ConfigurationProperties` class registered through `@EnableConfigurationProperties`. Do **not** also annotate it with `@Component` — that would register two beans and crash startup with `NoUniqueBeanDefinitionException`.
-
----
-
-## REST surface
-
-All endpoints are under `/api`.
-
-| Method | Path | Purpose |
+| Attack or failure | What stops it | Test |
 | --- | --- | --- |
-| `GET`  | `/server-key`        | Public key + algorithm metadata |
-| `POST` | `/demo/send`         | Build + encrypt a packet and inject it into the mesh (validated `DemoSendRequest`) |
-| `GET`  | `/mesh/state`        | Devices, internet status, packet counts, idempotency cache size |
-| `POST` | `/mesh/gossip`       | Run one round of gossip |
-| `POST` | `/mesh/flush`        | Parallel upload from every bridge node (exercises duplicate handling) |
-| `POST` | `/mesh/reset`        | Clear mesh + idempotency cache |
-| `POST` | `/bridge/ingest`     | Production endpoint a real Android bridge would POST to. Headers: `X-Bridge-Node-Id`, `X-Hop-Count` |
-| `GET`  | `/accounts`          | All seeded accounts |
-| `GET`  | `/transactions`      | Last 20 transactions, newest first |
+| Many bridges upload the same packet | Row lock and unique constraint | 200 parallel HTTP uploads, 1 settlement |
+| A relay re-encodes or the phone re-encrypts a packet | Payment id is inside the signed content | Every base64 form; 20 re-encryptions |
+| Someone invents a payment from Alice | ECDSA P-256 signature from her registered phone | Forged packet gets 403 |
+| A relay changes a packet | AES-GCM authenticates every byte | Each byte flipped in turn |
+| PIN guessing on a stolen phone | BCrypt hash; locked after 3 wrong PINs | Fourth try fails with the right PIN |
+| Two people pay each other at the same moment | Rows are always locked in the same order | 100 parallel payments, no deadlock |
+| Rounding creates money | More than 2 decimals is refused, never rounded | 0.015 and 0.005 rejected |
+| Server restarts while packets are travelling | The RSA key is saved, not regenerated | Old packet opens after a restart |
 
-`POST /demo/send` body:
+## API
 
-```json
-{
-  "senderVpa":   "alice@demo",
-  "receiverVpa": "bob@demo",
-  "amount":      250.00,
-  "pin":         "1234",
-  "ttl":         5,                // optional, default upi.mesh.default-ttl
-  "startDevice": "phone-alice"     // optional, default upi.mesh.default-start-device
-}
+Full documentation is in Swagger at `/`. Errors use the RFC 9457 problem format with a stable `code`.
+
+| Endpoint | Who | Purpose |
+| --- | --- | --- |
+| `GET /api/v1/server-key` | anyone | Public key for encrypting payments |
+| `POST /api/v1/packets` | anyone | Upload a packet; safe to repeat |
+| `POST /api/v1/accounts`, `GET /api/v1/accounts/{vpa}` | operator | Open and read accounts |
+| `GET /api/v1/payments?vpa=` | operator | Payments with rejection reasons |
+| `/api/v1/simulator/**` | operator | Simulated phones |
+
+An upload returns `200` when the payment has a final result, **even if that result is `REJECTED`**, because the upload
+worked and the bridge can delete its copy. It returns `4xx` when the packet is unreadable or not signed by the sender.
+
+## Tests
+
+```bash
+./gradlew test
 ```
 
----
+Unit tests need only Java. The integration tests send real HTTP requests to the application on a real PostgreSQL, which
+Testcontainers starts. Without Docker they are skipped; CI fails if they did not run.
 
-## Code layout
+## Limits
 
-Type-based Spring layered structure. **Service interfaces** sit in `com.upi.service`; **implementations** live one level down in `com.upi.service.impl`. Controllers depend only on interfaces, so the container can swap in mocks for tests or alternative implementations in production.
-
-```
-com.upi
-├── config/         AppConfig          — @EnableScheduling, @EnableConfigurationProperties
-│                   MeshProperties     — @ConfigurationProperties("upi.mesh")
-│
-├── controller/     ApiController         — REST surface (under /api)
-│                   DashboardController   — Thymeleaf entry point
-│
-├── service/        Public service contracts (interfaces only):
-│                     ServerKeyService          — RSA keypair access
-│                     HybridCryptoService       — encrypt / decrypt / hashCiphertext
-│                     PacketFactory             — build encrypted MeshPacket
-│                     MeshSimulatorService      — gossip + bridge collection
-│                     IdempotencyService        — atomic claim-once cache
-│                     SettlementService         — @Transactional debit/credit
-│                     BridgeIngestionService    — full inbound pipeline
-│   └── impl/       @Service implementations + AccountSeeder:
-│                     ServerKeyServiceImpl, HybridCryptoServiceImpl, PacketFactoryImpl,
-│                     MeshSimulatorServiceImpl, IdempotencyServiceImpl,
-│                     SettlementServiceImpl, BridgeIngestionServiceImpl,
-│                     AccountSeeder (ApplicationRunner that seeds 4 demo accounts)
-│
-├── repository/     AccountRepository, TransactionRepository (Spring Data JPA)
-│
-├── entity/         Account, Transaction         — @Entity, @Builder, @Version
-│                   MeshPacket                   — over-the-wire envelope
-│                   PaymentInstruction           — decrypted payload
-│                   VirtualDevice                — one simulated phone (plain class)
-│
-└── dto/            Request/response records:
-                      DemoSendRequest / Response, MeshStateResponse, DeviceStateView,
-                      FlushResponse / FlushUploadResult, ServerKeyResponse
-                    Service-output records:
-                      GossipResult, BridgeUpload, IngestResult
-```
-
-### Layered dependency flow
-
-```
-                ┌─────────────┐
-                │ controller  │   wires to service interfaces only
-                └──────┬──────┘
-                       ▼
-                ┌─────────────┐
-                │   service   │   interfaces (the contract)
-                └──────┬──────┘
-                       ▲
-                       │  Spring picks the @Service-annotated impl
-                       │
-                ┌──────┴──────┐
-                │service.impl │   implementations — @RequiredArgsConstructor for DI
-                └──────┬──────┘
-                       ▼
-        ┌────────────┬─┴─────────┬────────────┐
-        ▼            ▼           ▼            ▼
-  ┌──────────┐  ┌─────────┐  ┌────────┐  ┌────────┐
-  │repository│  │ entity  │  │  dto   │  │ config │
-  └──────────┘  └─────────┘  └────────┘  └────────┘
-```
-
-Frontend assets:
-
-```
-src/main/resources/
-├── templates/index.html          Thymeleaf template (structure only)
-├── static/css/dashboard.css      Styles
-└── static/js/dashboard.js        IIFE-wrapped API client + DOM renderers
-                                  (binds button handlers in DOMContentLoaded)
-```
-
----
+- **The receiver has no guarantee while offline.** Alice can sign two payments that together exceed her balance. The
+  server settles the first to arrive and rejects the other. Real systems reduce this risk with small prepaid limits.
+- Bluetooth is simulated. The packet format, cryptography and API are what a phone app would use.
+- `POST /packets` has no rate limit, and each call costs an RSA decryption. Put a limit in front of it in production.
+- The server key is a file or environment variable. Production would keep it in an HSM or KMS and rotate it.
 
 ## Configuration
 
-`src/main/resources/application.yaml` exposes:
+| Variable | Default | |
+| --- | --- | --- |
+| `UPI_OPERATOR_PASSWORD` | none, required | Operator login |
+| `SPRING_DATASOURCE_URL`, `_USERNAME`, `_PASSWORD` | local PostgreSQL | Database |
+| `UPI_SERVER_KEY_BASE64` | empty | RSA key for hosts without a permanent disk |
+| `UPI_SERVER_KEY_FILE` | `data/server.key` | Otherwise the key is created here on the first start |
+| `UPI_SIMULATOR_ENABLED` | `false` | Demo accounts and simulated phones (run one instance only) |
+| `UPI_SIMULATOR_LOSS_RATE` | `0` | Chance that one phone-to-phone transfer fails, 0 to 1 |
 
-```yaml
-spring:
-  datasource:
-    url: jdbc:h2:mem:upidb;DB_CLOSE_DELAY=-1;MODE=MySQL
-    username: sa
-    password: ""
-  jpa:
-    hibernate:
-      ddl-auto: update
-  h2:
-    console:
-      enabled: true
-      path: /h2-console
-  thymeleaf:
-    cache: false
+To deploy, use any host that runs a Docker image next to a PostgreSQL database. Create the key with:
 
-upi:
-  mesh:
-    idempotency-ttl-seconds: 86400   # idempotency cache entry lifetime
-    packet-max-age-seconds:  86400   # reject packets signed earlier than this
-    default-ttl: 5                   # hops if /demo/send doesn't specify
-    default-start-device: phone-alice
+```bash
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 \
+  | openssl pkcs8 -topk8 -nocrypt -outform DER | openssl base64 -A
 ```
 
-These are bound to `com.upi.config.MeshProperties` (type-safe). Override via `application-*.yaml`, env vars (`UPI_MESH_PACKET_MAX_AGE_SECONDS`), or `--upi.mesh.*=` CLI args.
+To run it from an IDE, start a database and set `UPI_OPERATOR_PASSWORD`:
 
----
+```bash
+docker run --rm -p 5432:5432 -e POSTGRES_DB=payments -e POSTGRES_USER=payments -e POSTGRES_PASSWORD=payments postgres:17-alpine
+```
 
-## Conventions for contributors
+## Code
 
-- **Constructor injection only** — use Lombok `@RequiredArgsConstructor` on `final` fields. No field `@Autowired`.
-- **Lombok everywhere** — `@Getter/@Setter` on entities/DTOs, `@Builder` at construction sites, `@Slf4j` for loggers.
-- **Truncate hashes/IDs in logs** to ~8–12 chars. Never log full ciphertext or PIN hashes.
-- **DTOs prefer `record`s** under `com.upi.dto` over ad-hoc `Map.of(...)`.
-- **Validation** annotations live on DTOs; controllers pair `@Valid` with `@RequestBody`.
-- **Don't** add `@Component` to `MeshProperties` — `@EnableConfigurationProperties(MeshProperties.class)` already registers the bean.
+| Package | Contents |
+| --- | --- |
+| `packet` | Payment format, signing, encryption, server key. Plain Java, no Spring |
+| `mesh` | Simulated phones and gossip. Plain Java, no Spring |
+| `service` | `PacketService` checks a packet, `SettlementService` settles it exactly once |
+| `controller`, `dto`, `exception` | REST API |
+| `entity`, `repository`, `db/migration` | Accounts and payments |
 
----
+## Related work
 
-## Stack
-
-- Java 21
-- Spring Boot 4.0.6
-    - `spring-boot-starter-webmvc` (Spring Boot 4 split — there is no plain `-web` starter)
-    - `spring-boot-starter-data-jpa`
-    - `spring-boot-starter-thymeleaf`
-    - `spring-boot-starter-validation`
-- H2 (in-memory, `MODE=MySQL`)
-- Jackson Databind (must be declared explicitly — `-webmvc` doesn't pull it in transitively in 4.0.6)
-- Lombok
-
----
-
-## What's intentionally NOT production-grade
-
-This is a demo — keep these in mind before lifting any of it:
-
-- The server's RSA keypair is regenerated on every startup. Production needs an HSM or a KMS (AWS KMS, HashiCorp Vault) and key rotation.
-- The idempotency cache is JVM-local. Across multiple instances you need Redis (`SETNX` + `EXPIRE`) — same semantics.
-- The "ledger" is owned by this service. In a real UPI integration the bank's core owns the ledger; this service would just orchestrate the call.
-- The PIN is hashed with bare SHA-256. Real UPI PIN handling is far more involved (per-bank salt, secure element on the phone, etc.).
-- All gossip is one-shot and pairwise-complete every round, ignoring radio range, link drops, and battery — convenient for a demo, lossy in real life.
+[UPI Without Internet](https://github.com/perryvegehan/UPI_Without_Internet) explores the same idea of routing UPI
+payments through a mesh of phones.
