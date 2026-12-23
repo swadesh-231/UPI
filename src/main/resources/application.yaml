@@ -21,7 +21,9 @@ upi:
     base64: ${UPI_SERVER_KEY_BASE64:}
   operator:
     username: ${UPI_OPERATOR_USERNAME:operator}
-    password: ${UPI_OPERATOR_PASSWORD}   # no default: the application refuses to start without one
+    # Empty by default, and an empty password stops the start. Keep the colon: without it, Spring would use the text
+    # "${UPI_OPERATOR_PASSWORD}" itself as the password.
+    password: ${UPI_OPERATOR_PASSWORD:}
   settlement:
     max-packet-age: 24h
     max-clock-ahead: 5m
