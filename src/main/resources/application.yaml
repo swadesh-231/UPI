@@ -1,0 +1,33 @@
+spring:
+  application:
+    name: offline-payment-mesh
+  datasource:
+    # Local defaults. Override with SPRING_DATASOURCE_URL, SPRING_DATASOURCE_USERNAME and SPRING_DATASOURCE_PASSWORD.
+    url: jdbc:postgresql://localhost:5432/payments
+    username: payments
+    password: payments
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate   # Flyway owns the schema; Hibernate only checks that the entities match it
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+
+upi:
+  server-key:
+    file: ${UPI_SERVER_KEY_FILE:data/server.key}
+    base64: ${UPI_SERVER_KEY_BASE64:}
+  operator:
+    username: ${UPI_OPERATOR_USERNAME:operator}
+    password: ${UPI_OPERATOR_PASSWORD}   # no default: the application refuses to start without one
+  settlement:
+    max-packet-age: 24h
+    max-clock-ahead: 5m
+    max-wrong-pins: 3
+    pin-lock: 15m
+  simulator:
+    enabled: ${UPI_SIMULATOR_ENABLED:false}
+    packet-ttl: 5
+    loss-rate: ${UPI_SIMULATOR_LOSS_RATE:0}
