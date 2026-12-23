@@ -27,8 +27,7 @@ import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
-import org.springframework.boot.ApplicationArguments;
-import org.springframework.boot.ApplicationRunner;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
@@ -38,7 +37,7 @@ import org.springframework.stereotype.Service;
  */
 @Service
 @ConditionalOnProperty(name = "upi.simulator.enabled", havingValue = "true")
-public class SimulatorService implements ApplicationRunner {
+public class SimulatorService implements SmartInitializingSingleton {
 
     private record DemoCustomer(String vpa, String name, String balance, String phone) {
     }
@@ -68,9 +67,13 @@ public class SimulatorService implements ApplicationRunner {
         this.mesh = MeshNetwork.demo(properties.simulator().lossRate(), new Random());
     }
 
-    /** The simulated phones live in memory, so after a restart each customer registers a new phone. */
+    /**
+     * The simulated phones live in memory, so after a restart each customer registers a new phone. Spring calls this
+     * before the web server accepts requests; an ApplicationRunner would run after that and an early request would
+     * find no phone.
+     */
     @Override
-    public void run(ApplicationArguments args) {
+    public void afterSingletonsInstantiated() {
         for (DemoCustomer customer : CUSTOMERS) {
             KeyPair keys = DeviceKeys.generate();
             accounts.createOrReplaceDevice(new CreateAccountRequest(customer.vpa(), customer.name(),

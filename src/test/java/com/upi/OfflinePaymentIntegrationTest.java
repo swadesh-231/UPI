@@ -172,6 +172,30 @@ class OfflinePaymentIntegrationTest {
         assertBalances("1000.00", "1000.00");
     }
 
+    // ------------------------------------------------------------------ a replaced phone
+
+    @Test
+    void replacingAPhoneDoesNotUndoABalanceChange() throws Exception {
+        try (Connection settlement = dataSource.getConnection();
+             ExecutorService thread = Executors.newSingleThreadExecutor()) {
+            settlement.setAutoCommit(false);
+            try (PreparedStatement debit =
+                         settlement.prepareStatement("update accounts set balance = balance - 100 where vpa = ?")) {
+                debit.setString(1, sender.vpa());
+                debit.executeUpdate();
+            }
+            KeyPair newPhone = DeviceKeys.generate();
+            Future<?> replacement = thread.submit(() -> accountService.createOrReplaceDevice(new CreateAccountRequest(
+                    sender.vpa(), "Test", BigDecimal.ZERO, PIN, DeviceKeys.toBase64(newPhone.getPublic()))));
+            waitUntilAQueryIsBlocked();
+            settlement.commit();
+            replacement.get();
+            assertEquals(DeviceKeys.toBase64(newPhone.getPublic()),
+                    accounts.findDevicePublicKey(sender.vpa()).orElseThrow());
+        }
+        assertBalances("900.00", "1000.00");
+    }
+
     // ------------------------------------------------------------------ correct results
 
     @Test

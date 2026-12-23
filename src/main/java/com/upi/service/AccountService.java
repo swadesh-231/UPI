@@ -53,10 +53,9 @@ public class AccountService {
     }
 
     /** Creates a demo account, or gives an existing one the key of its new simulated phone. */
-    @Transactional
     public void createOrReplaceDevice(CreateAccountRequest request) {
-        accounts.findById(request.vpa()).ifPresentOrElse(
-                account -> account.replaceDevice(request.devicePublicKey()),
-                () -> create(request));
+        if (accounts.replaceDevicePublicKey(request.vpa(), request.devicePublicKey()) == 0) {
+            create(request);
+        }
     }
 }
