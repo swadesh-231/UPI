@@ -96,6 +96,10 @@ public class Payment {
                 && signedAt.equals(instruction.signedAt());
     }
 
+    public Long getId() {
+        return id;
+    }
+
     public UUID getPaymentId() {
         return paymentId;
     }

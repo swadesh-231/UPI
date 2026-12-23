@@ -6,6 +6,8 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.ArrayList;
+import java.util.List;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.junit.jupiter.Container;
@@ -20,7 +22,7 @@ class MigrationTest {
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer("postgres:17-alpine");
 
     @Test
-    void existingPaymentsGetTheKeyOfTheirSender() throws Exception {
+    void existingAccountsAndPaymentsGetWhatTheNewVersionNeeds() throws Exception {
         migrateTo("1");
         try (Connection connection = connect(); Statement statement = connection.createStatement()) {
             statement.executeUpdate("""
@@ -39,6 +41,15 @@ class MigrationTest {
              ResultSet payment = statement.executeQuery("select device_public_key from payments")) {
             payment.next();
             assertEquals("key of alice", payment.getString(1));
+        }
+        try (Connection connection = connect(); Statement statement = connection.createStatement();
+             ResultSet entries = statement.executeQuery(
+                     "select account_vpa || ' ' || entry_type || ' ' || amount from ledger_entries order by 1")) {
+            List<String> openingBalances = new ArrayList<>();
+            while (entries.next()) {
+                openingBalances.add(entries.getString(1));
+            }
+            assertEquals(List.of("alice@demo OPENING 100.00", "bob@demo OPENING 0.00"), openingBalances);
         }
     }
 

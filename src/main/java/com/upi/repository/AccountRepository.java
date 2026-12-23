@@ -25,12 +25,12 @@ public interface AccountRepository extends JpaRepository<Account, String> {
 
     /**
      * A real INSERT. {@code save()} would not do: the id is set by us, so it merges and can overwrite an account
-     * that another request has just created.
+     * that another request has just created. The caller needs a transaction, because the opening balance also needs
+     * its ledger entry.
      *
      * @return 1 if the account was created, 0 if the VPA is taken; then nothing changed
      */
     @Modifying
-    @Transactional
     @Query(nativeQuery = true, value = """
             insert into accounts (vpa, holder_name, balance, pin_hash, device_public_key, wrong_pin_count, created_at)
             values (?1, ?2, ?3, ?4, ?5, 0, ?6)

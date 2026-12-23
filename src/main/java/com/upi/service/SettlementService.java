@@ -2,11 +2,13 @@ package com.upi.service;
 
 import com.upi.config.UpiProperties;
 import com.upi.entity.Account;
+import com.upi.entity.LedgerEntry;
 import com.upi.entity.Payment;
 import com.upi.entity.RejectionReason;
 import com.upi.exception.ApiException;
 import com.upi.packet.PaymentInstruction;
 import com.upi.repository.AccountRepository;
+import com.upi.repository.LedgerRepository;
 import com.upi.repository.PaymentRepository;
 import java.time.Clock;
 import java.time.Duration;
@@ -23,8 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
  * Gives each signed payment exactly one final result.
  *
  * <p>All copies of a payment compete for the sender's row lock. The first one writes the result; every later copy
- * waits, then finds that result and returns it. The balance change and the result are in one transaction, so a crash
- * leaves either both or neither, and the packet can simply be uploaded again.
+ * waits, then finds that result and returns it. The balance change, its ledger entries and the result are in one
+ * transaction, so a crash leaves all or nothing, and the packet can simply be uploaded again.
  */
 @Service
 public class SettlementService {
@@ -33,14 +35,16 @@ public class SettlementService {
 
     private final AccountRepository accounts;
     private final PaymentRepository payments;
+    private final LedgerRepository ledger;
     private final PasswordEncoder pinEncoder;
     private final UpiProperties.Settlement rules;
     private final Clock clock;
 
-    public SettlementService(AccountRepository accounts, PaymentRepository payments, PasswordEncoder pinEncoder,
-                             UpiProperties properties, Clock clock) {
+    public SettlementService(AccountRepository accounts, PaymentRepository payments, LedgerRepository ledger,
+                             PasswordEncoder pinEncoder, UpiProperties properties, Clock clock) {
         this.accounts = accounts;
         this.payments = payments;
+        this.ledger = ledger;
         this.pinEncoder = pinEncoder;
         this.rules = properties.settlement();
         this.clock = clock;
@@ -68,12 +72,14 @@ public class SettlementService {
 
         Instant now = clock.instant();
         RejectionReason rejection = check(instruction, verified, sender, receiver, now);
+        Payment payment = payments.save(new Payment(
+                instruction, verified.deviceKey(), rejection, now, bridgeId, hops));
         if (rejection == null) {
             sender.debit(instruction.amount());
             receiver.orElseThrow().credit(instruction.amount());
+            ledger.save(LedgerEntry.debit(payment));
+            ledger.save(LedgerEntry.credit(payment));
         }
-        Payment payment = payments.save(new Payment(
-                instruction, verified.deviceKey(), rejection, now, bridgeId, hops));
         log.info("Payment {} {} {}", payment.getPaymentId(), payment.getStatus(), rejection == null ? "" : rejection);
         return SettlementResult.ofFirst(payment);
     }
