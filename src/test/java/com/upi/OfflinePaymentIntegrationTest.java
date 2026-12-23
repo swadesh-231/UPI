@@ -366,6 +366,39 @@ class OfflinePaymentIntegrationTest {
                 accounts.findDevicePublicKey(sender.vpa()).orElseThrow());
     }
 
+    // ------------------------------------------------------------------ every error has the same format
+
+    @Test
+    void aMissingOrWrongLoginIsAProblem() {
+        String wrongLogin = "Basic " + Base64.getEncoder().encodeToString("operator:wrong".getBytes());
+        for (HttpRequest.Builder request : List.of(
+                request("/accounts"),
+                request("/accounts").header("Authorization", wrongLogin),
+                request("/accounts").header("X-Requested-With", "XMLHttpRequest"))) {
+            HttpResponse<String> response = send(request.GET());
+            assertProblem(401, "UNAUTHORIZED", response);
+            assertEquals("/api/v1/accounts", read(response, "$.instance"));
+            assertTrue(response.headers().firstValue("WWW-Authenticate").orElse("").startsWith("Basic"));
+        }
+    }
+
+    @Test
+    void errorsFromTheFrameworkAreProblemsToo() {
+        assertProblem(404, "NOT_FOUND", send(asOperator("/nothing-here").GET()));
+        assertProblem(405, "METHOD_NOT_ALLOWED", send(asOperator("/accounts").DELETE()));
+        assertProblem(406, "NOT_ACCEPTABLE", send(request("/server-key").header("Accept", "text/csv").GET()));
+        assertProblem(415, "UNSUPPORTED_MEDIA_TYPE", send(HttpRequest.newBuilder(request("/packets").build().uri())
+                .header("Content-Type", "text/plain").POST(json("hello"))));
+        assertProblem(400, "INVALID_REQUEST", send(request("/packets").POST(json("{\"payload\": "))));
+        assertProblem(400, "INVALID_REQUEST", send(asOperator("/payments?page=abc").GET()));
+        assertProblem(400, "INVALID_REQUEST", send(asOperator("//accounts").GET())); // refused before Spring MVC
+        assertProblem(400, "INVALID_REQUEST", send(asOperator("/accounts;a=%25").GET()));
+
+        HttpResponse<String> size = send(asOperator("/payments?size=0").GET());
+        assertProblem(400, "INVALID_REQUEST", size);
+        assertTrue(size.body().contains("\"size\""), size.body());
+    }
+
     // ------------------------------------------------------------------ the rest of the API
 
     @Test
@@ -407,7 +440,9 @@ class OfflinePaymentIntegrationTest {
     @Test
     void swaggerIsPublic() throws Exception {
         String root = "http://localhost:" + port;
-        assertEquals(200, send(HttpRequest.newBuilder(URI.create(root + "/v3/api-docs")).GET()).statusCode());
+        HttpResponse<String> docs = send(HttpRequest.newBuilder(URI.create(root + "/v3/api-docs")).GET());
+        assertEquals(200, docs.statusCode());
+        assertFalse(docs.body().contains("\"/error\""), "the internal error page is not part of the API");
         assertEquals(200, send(HttpRequest.newBuilder(URI.create(root + "/actuator/health")).GET()).statusCode());
     }
 
