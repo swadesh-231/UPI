@@ -83,10 +83,6 @@ public class Account {
         pinLockedUntil = null;
     }
 
-    public void replaceDevice(String newDevicePublicKey) {
-        devicePublicKey = newDevicePublicKey;
-    }
-
     public String getVpa() {
         return vpa;
     }

@@ -38,6 +38,17 @@ public interface AccountRepository extends JpaRepository<Account, String> {
     int insertIfAbsent(String vpa, String holderName, BigDecimal balance, String pinHash, String devicePublicKey,
                        Instant createdAt);
 
+    /**
+     * Writes this one column and does not load the entity. Saving a loaded entity would write every column back and
+     * could undo a balance change made by a settlement in the meantime.
+     *
+     * @return 0 if there is no such account
+     */
+    @Modifying
+    @Transactional
+    @Query("update Account a set a.devicePublicKey = ?2 where a.vpa = ?1")
+    int replaceDevicePublicKey(String vpa, String devicePublicKey);
+
     /** Returns only the key, not the entity, so settlement never works with a balance read before the lock. */
     @Query("select a.devicePublicKey from Account a where a.vpa = ?1")
     Optional<String> findDevicePublicKey(String vpa);

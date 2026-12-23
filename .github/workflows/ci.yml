@@ -23,8 +23,8 @@ jobs:
         run: ./gradlew build
       - name: The integration tests must really have run
         run: |
-          report=build/test-results/test/TEST-com.upi.OfflinePaymentIntegrationTest.xml
-          grep -q 'skipped="0"' "$report"
+          test -f build/test-results/test/TEST-com.upi.OfflinePaymentIntegrationTest.xml
+          ! grep -L 'skipped="0"' build/test-results/test/TEST-*.xml | grep .
       - name: Start everything with Docker Compose
         run: |
           docker compose up --build --detach
@@ -32,7 +32,7 @@ jobs:
       - name: Run the demo from the README
         run: |
           api=http://localhost:8080/api/v1; login=operator:demo-password
-          curl -fsS --retry 5 --retry-all-errors -u $login $api/simulator/payments -H 'Content-Type: application/json' \
+          curl -fsS -u $login $api/simulator/payments -H 'Content-Type: application/json' \
                -d '{"senderVpa":"alice@demo","receiverVpa":"bob@demo","amount":250,"pin":"1234"}'
           for i in 1 2 3; do curl -fsS -u $login -X POST $api/simulator/rounds; done
           curl -fsS -u $login -X POST $api/simulator/uploads | tee uploads.json
