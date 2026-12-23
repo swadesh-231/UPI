@@ -240,6 +240,42 @@ class OfflinePaymentIntegrationTest {
         assertBalances("1000.00", "1000.00");
     }
 
+    // ------------------------------------------------------------------ opening accounts
+
+    @Test
+    void ofManyParallelRequestsForOneVpaExactlyOneOpensTheAccount() throws Exception {
+        String vpa = "user-" + UUID.randomUUID() + "@test";
+        List<String> keys = IntStream.range(0, 10)
+                .mapToObj(i -> DeviceKeys.toBase64(DeviceKeys.generate().getPublic())).toList();
+
+        List<HttpResponse<String>> responses = inParallel(10, i -> openAccount(vpa, i, keys.get(i)));
+
+        List<Integer> winners = IntStream.range(0, 10).filter(i -> responses.get(i).statusCode() == 201).boxed().toList();
+        assertEquals(1, winners.size(), () -> responses.stream().map(HttpResponse::statusCode).toList().toString());
+        for (int i = 0; i < 10; i++) {
+            if (i != winners.getFirst()) {
+                assertEquals(409, responses.get(i).statusCode());
+                assertEquals("ACCOUNT_EXISTS", read(responses.get(i), "$.code"));
+            }
+        }
+        int winner = winners.getFirst();
+        Account account = accounts.findById(vpa).orElseThrow();
+        assertEquals(keys.get(winner), accounts.findDevicePublicKey(vpa).orElseThrow());
+        assertEquals(new BigDecimal(winner + ".00"), account.getBalance());
+        assertTrue(pinEncoder.matches("100" + winner, account.getPinHash()));
+    }
+
+    @Test
+    void openingAnExistingAccountChangesNothing() {
+        HttpResponse<String> response = openAccount(
+                sender.vpa(), 5, DeviceKeys.toBase64(DeviceKeys.generate().getPublic()));
+
+        assertEquals(409, response.statusCode());
+        assertBalances("1000.00", "1000.00");
+        assertEquals(DeviceKeys.toBase64(sender.phone().getPublic()),
+                accounts.findDevicePublicKey(sender.vpa()).orElseThrow());
+    }
+
     // ------------------------------------------------------------------ the rest of the API
 
     @Test
