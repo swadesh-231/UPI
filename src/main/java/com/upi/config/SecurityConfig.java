@@ -28,7 +28,7 @@ public class SecurityConfig {
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/packets").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/server-key").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/swagger-ui.html", "/swagger-ui/**",
+                        .requestMatchers(HttpMethod.GET, "/", "/index.html", "/demo.css", "/demo.js", "/swagger-ui.html", "/swagger-ui/**",
                                 "/v3/api-docs/**", "/actuator/health").permitAll()
                         .anyRequest().authenticated())
                 // Set explicitly, because the default sends an empty 401 to requests made by JavaScript.

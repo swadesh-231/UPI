@@ -6,10 +6,8 @@ import io.swagger.v3.oas.annotations.info.Info;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.security.SecurityScheme;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.web.servlet.config.annotation.ViewControllerRegistry;
-import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-/** Swagger UI is the front page of this project. */
+/** The description at the top of Swagger UI. */
 @Configuration
 @OpenAPIDefinition(
         info = @Info(
@@ -20,10 +18,5 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
                         + "This is a simulation; no real money and no connection to NPCI or any bank."),
         security = @SecurityRequirement(name = "operator"))
 @SecurityScheme(name = "operator", type = SecuritySchemeType.HTTP, scheme = "basic")
-public class WebConfig implements WebMvcConfigurer {
-
-    @Override
-    public void addViewControllers(ViewControllerRegistry registry) {
-        registry.addRedirectViewController("/", "/swagger-ui.html");
-    }
+public class OpenApiConfig {
 }

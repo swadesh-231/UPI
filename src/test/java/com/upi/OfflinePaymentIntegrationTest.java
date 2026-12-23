@@ -506,6 +506,16 @@ class OfflinePaymentIntegrationTest {
     }
 
     @Test
+    void theDemoPageIsPublicButItsDataIsNot() {
+        String root = "http://localhost:" + port;
+        for (String file : List.of("/", "/demo.css", "/demo.js")) {
+            assertEquals(200, send(HttpRequest.newBuilder(URI.create(root + file)).GET()).statusCode(), file);
+        }
+        assertEquals(401, send(request("/simulator/phones").GET()).statusCode());
+        assertEquals(401, send(request("/accounts").GET()).statusCode());
+    }
+
+    @Test
     void swaggerIsPublic() throws Exception {
         String root = "http://localhost:" + port;
         HttpResponse<String> docs = send(HttpRequest.newBuilder(URI.create(root + "/v3/api-docs")).GET());
