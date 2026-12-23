@@ -16,6 +16,8 @@ import com.upi.packet.ServerKeys;
 import com.upi.repository.AccountRepository;
 import com.upi.repository.PaymentRepository;
 import com.upi.service.AccountService;
+import com.upi.service.SettlementService;
+import com.upi.service.VerifiedSender;
 import java.math.BigDecimal;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -42,13 +44,16 @@ import java.util.concurrent.Future;
 import java.util.function.IntFunction;
 import java.util.stream.IntStream;
 import javax.sql.DataSource;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.transaction.support.TransactionTemplate;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -85,6 +90,12 @@ class OfflinePaymentIntegrationTest {
     private PasswordEncoder pinEncoder;
     @Autowired
     private DataSource dataSource;
+    @Autowired
+    private JdbcTemplate jdbc;
+    @Autowired
+    private TransactionTemplate transaction;
+    @Autowired
+    private SettlementService settlement;
 
     private final HttpClient http = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build();
 
@@ -99,6 +110,20 @@ class OfflinePaymentIntegrationTest {
     void openAccounts() {
         sender = openAccount("1000.00");
         receiver = openAccount("1000.00");
+    }
+
+    /** After every test, so also after all the parallel ones. */
+    @AfterEach
+    void theLedgerExplainsEveryBalance() {
+        assertEquals(List.of(), jdbc.queryForList("""
+                select a.vpa, a.balance, sum(e.amount) as ledger
+                from accounts a left join ledger_entries e on e.account_vpa = a.vpa
+                group by a.vpa having a.balance is distinct from sum(e.amount)"""));
+        assertEquals(List.of(), jdbc.queryForList("""
+                select p.id, p.status, count(e.id) as entries, sum(e.amount) as total
+                from payments p left join ledger_entries e on e.payment_id = p.id
+                group by p.id
+                having count(e.id) <> case p.status when 'SETTLED' then 2 else 0 end or sum(e.amount) <> 0"""));
     }
 
     // ------------------------------------------------------------------ settles exactly once
@@ -271,24 +296,21 @@ class OfflinePaymentIntegrationTest {
 
     @Test
     void replacingAPhoneDoesNotUndoABalanceChange() throws Exception {
-        try (Connection settlement = dataSource.getConnection();
-             ExecutorService thread = Executors.newSingleThreadExecutor()) {
-            settlement.setAutoCommit(false);
-            try (PreparedStatement debit =
-                         settlement.prepareStatement("update accounts set balance = balance - 100 where vpa = ?")) {
-                debit.setString(1, sender.vpa());
-                debit.executeUpdate();
-            }
-            KeyPair newPhone = DeviceKeys.generate();
-            Future<?> replacement = thread.submit(() -> accountService.createOrReplaceDevice(new CreateAccountRequest(
-                    sender.vpa(), "Test", BigDecimal.ZERO, PIN, DeviceKeys.toBase64(newPhone.getPublic()))));
-            waitUntilAQueryIsBlocked();
-            settlement.commit();
+        String newKey = DeviceKeys.toBase64(DeviceKeys.generate().getPublic());
+        VerifiedSender verified = new VerifiedSender(DeviceKeys.toBase64(sender.phone().getPublic()),
+                accounts.findPinHash(sender.vpa()).orElseThrow(), true);
+        try (ExecutorService thread = Executors.newSingleThreadExecutor()) {
+            Future<?> replacement = transaction.execute(status -> {
+                settlement.settle(payment("100.00"), verified, "test-bridge", 0); // not committed yet
+                Future<?> running = thread.submit(() -> accountService.createOrReplaceDevice(new CreateAccountRequest(
+                        sender.vpa(), "Test", BigDecimal.ZERO, PIN, newKey)));
+                waitUntilAQueryIsBlocked();
+                return running;
+            });
             replacement.get();
-            assertEquals(DeviceKeys.toBase64(newPhone.getPublic()),
-                    accounts.findDevicePublicKey(sender.vpa()).orElseThrow());
         }
-        assertBalances("900.00", "1000.00");
+        assertEquals(newKey, accounts.findDevicePublicKey(sender.vpa()).orElseThrow());
+        assertBalances("900.00", "1100.00");
     }
 
     // ------------------------------------------------------------------ correct results
@@ -521,7 +543,7 @@ class OfflinePaymentIntegrationTest {
                 DeviceKeys.toBase64(DeviceKeys.generate().getPublic())));
     }
 
-    private void waitUntilAQueryIsBlocked() throws Exception {
+    private void waitUntilAQueryIsBlocked() {
         try (Connection connection = dataSource.getConnection(); Statement statement = connection.createStatement()) {
             for (int i = 0; i < 200; i++) {
                 try (ResultSet blocked = statement.executeQuery(
@@ -533,6 +555,8 @@ class OfflinePaymentIntegrationTest {
                 }
                 Thread.sleep(50);
             }
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
         }
         throw new AssertionError("No query was blocked within 10 seconds");
     }
